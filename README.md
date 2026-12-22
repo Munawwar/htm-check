@@ -123,3 +123,8 @@ Because TypeScript 7 (`tsgo` / `tsc --lsp`) removed legacy `tsserver` plugins, `
 `htm-tools` intentionally does not monkey-patch `node_modules/htm`:
 - Import `render` from `'preact'` and hooks from `'preact/hooks'` (upstream `htm/preact/index.d.ts` narrows `render` to `VNode` + `HTMLElement` and falsely re-exports `preact/hooks`).
 - If using `htm.bind(h)` directly, prefer `import { html } from 'htm/preact'` or `"moduleResolution": "Bundler"` (upstream `htm@3.1.1` has a CJS/ESM dual-package `.d.ts` mismatch under `NodeNext`).
+
+## Credits
+
+- [mjbvz/vscode-lit-html](https://github.com/mjbvz/vscode-lit-html) (MIT) — TextMate grammar files in `packages/htm-vscode/syntaxes/` are adapted from its HTML and injection grammars.
+- [runem/lit-analyzer](https://github.com/runem/lit-analyzer), [eslint-plugin-lit](https://github.com/43081j/eslint-plugin-lit), and [html-validate](https://html-validate.org/) — inspiration for tagged-template type-checking and HTML structural lint rules.
