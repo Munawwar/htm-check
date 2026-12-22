@@ -5,9 +5,12 @@
   "type": "module",
   "author": "Munawwar",
   "license": "MIT",
-  "repository": "github:Munawwar/htm-check",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Munawwar/htm-check.git"
+  },
   "bin": {
-    "htm-check": "./bin/htm-check.js"
+    "htm-check": "bin/htm-check.js"
   },
   "exports": {
     ".": "./packages/htm-typecheck/index.js",
