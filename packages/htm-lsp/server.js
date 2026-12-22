@@ -1,4 +1,5 @@
 import { lintSource } from '../htm-lint/index.js'
+import { deduplicateOverlappingTypeErrors } from '../htm-typecheck/lower.js'
 import { getTemplateCompletions, getTemplateHover } from './analysis.js'
 import {
 	createLspConnection,
@@ -7,14 +8,6 @@ import {
 	uriToFilePath,
 } from './protocol.js'
 import { WorkspaceTsService } from './ts-service.js'
-
-const LINT_RULES_THAT_SUPPRESS_OVERLAPPING_TS = new Set([
-	'htm/duplicate-attribute',
-	'htm/uninterpolated-component',
-	'htm/invalid-element-name',
-	'htm/jsx-curly-syntax',
-	'htm/string-event-handler',
-])
 
 /**
  * Create and start an htm-check LSP server over the given input/output streams.
@@ -48,8 +41,21 @@ export function startLspServer(options = {}) {
 	})
 
 	const conn = createLspConnection(input, output, handleMessage)
-	input.once('end', () => resolveDone(isShutdown ? 0 : 0))
-	input.once('close', () => resolveDone(isShutdown ? 0 : 0))
+	let closingOnEof = false
+	const handleStreamEnd = () => {
+		if (closingOnEof) return
+		closingOnEof = true
+		for (const timer of pendingTimers.values()) clearTimeout(timer)
+		pendingTimers.clear()
+		conn.dispose()
+		if (tsService) {
+			void tsService.dispose().finally(() => resolveDone(0))
+		} else {
+			resolveDone(0)
+		}
+	}
+	input.once('end', handleStreamEnd)
+	input.once('close', handleStreamEnd)
 
 	function toLspDiagnostic(text, d) {
 		return {
@@ -75,10 +81,7 @@ export function startLspServer(options = {}) {
 	}
 
 	function publishDiagnostics(doc, lintDiags, typeDiags) {
-		const suppressing = lintDiags.filter(d => LINT_RULES_THAT_SUPPRESS_OVERLAPPING_TS.has(d.code))
-		const filteredType = suppressing.length
-			? typeDiags.filter(td => !suppressing.some(ld => td.start <= ld.end && td.end >= ld.start))
-			: typeDiags
+		const filteredType = deduplicateOverlappingTypeErrors(lintDiags, typeDiags)
 
 		const combined = [...lintDiags, ...filteredType]
 			.sort((a, b) => a.start - b.start)
@@ -91,10 +94,9 @@ export function startLspServer(options = {}) {
 		})
 	}
 
-	async function runSemanticDiagnostics(uri, expectedVersion) {
+	async function runSemanticDiagnostics(uri, expectedVersion, lintDiags) {
 		const doc = documents.get(uri)
 		if (!doc || doc.version !== expectedVersion) return
-		const lintDiags = computeLintDiagnostics(doc)
 		let typeDiags = []
 		if (tsService) {
 			try {
@@ -126,11 +128,11 @@ export function startLspServer(options = {}) {
 
 		const version = doc.version
 		if (immediateSemantic || debounceMs <= 0) {
-			void runSemanticDiagnostics(uri, version)
+			void runSemanticDiagnostics(uri, version, lintDiags)
 		} else {
 			const timer = setTimeout(() => {
 				pendingTimers.delete(uri)
-				void runSemanticDiagnostics(uri, version)
+				void runSemanticDiagnostics(uri, version, lintDiags)
 			}, debounceMs)
 			pendingTimers.set(uri, timer)
 		}

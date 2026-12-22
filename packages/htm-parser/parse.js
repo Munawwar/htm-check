@@ -40,7 +40,7 @@ const MODE_ATTR_VALUE = 'attrValue'
  * @param {string | null} tagName
  * @returns {'html' | 'svg' | 'mathml'}
  */
-function resolveElementNamespace(parentChildNamespace, tagName) {
+export function resolveElementNamespace(parentChildNamespace, tagName) {
 	if (!tagName) return parentChildNamespace
 	const lower = tagName.toLowerCase()
 	if (parentChildNamespace === 'html' && lower === 'svg') return 'svg'
@@ -54,7 +54,7 @@ function resolveElementNamespace(parentChildNamespace, tagName) {
  * @param {string | null} tagName
  * @returns {'html' | 'svg' | 'mathml'}
  */
-function resolveChildrenNamespace(elNamespace, tagName) {
+export function resolveChildrenNamespace(elNamespace, tagName) {
 	if (elNamespace === 'svg' && tagName === 'foreignObject') return 'html'
 	return elNamespace
 }
@@ -306,6 +306,17 @@ export function parseHtmTemplate(quasis, expressions = []) {
 		unquotedCurlyDepth = 0
 	}
 
+	function resetAttrValueState() {
+		attrValueParts = []
+		attrValueText = ''
+		attrValueTextStart = -1
+		attrValueStart = -1
+		attrValueEnd = -1
+		attrQuoted = ''
+		quote = ''
+		unquotedCurlyDepth = 0
+	}
+
 	function resetOpenTagState() {
 		openStart = -1
 		tagName = ''
@@ -320,14 +331,7 @@ export function parseHtmTemplate(quasis, expressions = []) {
 		pendingSpread = false
 		pendingSpreadStart = -1
 		spreadHadWhitespace = false
-		attrValueParts = []
-		attrValueText = ''
-		attrValueTextStart = -1
-		attrValueStart = -1
-		attrValueEnd = -1
-		attrQuoted = ''
-		quote = ''
-		unquotedCurlyDepth = 0
+		resetAttrValueState()
 	}
 
 	function finalizeOpenTag(gtPos) {
@@ -756,6 +760,13 @@ export function parseHtmTemplate(quasis, expressions = []) {
 
 			if (mode === MODE_ATTR_NAME) {
 				if (unquotedCurlyDepth > 0) {
+					if (ch === '\n' || (ch === '<' && text[i + 1] === '/')) {
+						unquotedCurlyDepth = 0
+						commitBooleanAttr()
+						mode = MODE_WHITESPACE
+						i--
+						continue
+					}
 					attrName += ch
 					attrNameEnd = pos + 1
 					if (ch === '{') unquotedCurlyDepth++
@@ -770,14 +781,7 @@ export function parseHtmTemplate(quasis, expressions = []) {
 				}
 				if (ch === '=') {
 					mode = MODE_BEFORE_ATTR_VALUE
-					attrValueParts = []
-					attrValueText = ''
-					attrValueTextStart = -1
-					attrValueStart = -1
-					attrValueEnd = -1
-					attrQuoted = ''
-					quote = ''
-					unquotedCurlyDepth = 0
+					resetAttrValueState()
 				} else if (ch === '>') {
 					commitBooleanAttr()
 					finalizeOpenTag(pos)
@@ -797,14 +801,7 @@ export function parseHtmTemplate(quasis, expressions = []) {
 			if (mode === MODE_AFTER_ATTR_NAME) {
 				if (ch === '=') {
 					mode = MODE_BEFORE_ATTR_VALUE
-					attrValueParts = []
-					attrValueText = ''
-					attrValueTextStart = -1
-					attrValueStart = -1
-					attrValueEnd = -1
-					attrQuoted = ''
-					quote = ''
-					unquotedCurlyDepth = 0
+					resetAttrValueState()
 				} else if (ch === '>') {
 					commitBooleanAttr()
 					finalizeOpenTag(pos)
@@ -868,6 +865,13 @@ export function parseHtmTemplate(quasis, expressions = []) {
 					}
 				} else {
 					if (unquotedCurlyDepth > 0) {
+						if (ch === '\n' || (ch === '<' && text[i + 1] === '/')) {
+							unquotedCurlyDepth = 0
+							commitValueAttr(pos)
+							mode = MODE_WHITESPACE
+							i--
+							continue
+						}
 						if (ch === '{') unquotedCurlyDepth++
 						else if (ch === '}') unquotedCurlyDepth--
 						if (attrValueTextStart === -1) attrValueTextStart = pos

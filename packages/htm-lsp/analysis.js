@@ -1,4 +1,10 @@
-import { extractTemplates, parseHtmTemplate, VOID_HTML_TAGS } from '../htm-parser/index.js'
+import {
+	extractTemplates,
+	parseHtmTemplate,
+	resolveChildrenNamespace,
+	resolveElementNamespace,
+	VOID_HTML_TAGS,
+} from '../htm-parser/index.js'
 import { KNOWN_HTML_TAGS, KNOWN_MATHML_TAGS, KNOWN_SVG_TAGS } from '../htm-lint/rules.js'
 import { lowerSource } from '../htm-typecheck/lower.js'
 
@@ -99,17 +105,10 @@ function scanCursorContext(tpl, quasiIndex, offset) {
 	function currentChildNamespace() {
 		if (!stack.length) return 'html'
 		const top = stack[stack.length - 1]
-		if (top.ns === 'svg' && top.tag === 'foreignObject') return 'html'
-		return top.ns
+		return resolveChildrenNamespace(top.ns, top.tag)
 	}
 
-	function resolveElNs(parentNs, tag) {
-		if (!tag) return parentNs
-		const lower = tag.toLowerCase()
-		if (parentNs === 'html' && lower === 'svg') return 'svg'
-		if (parentNs === 'html' && lower === 'math') return 'mathml'
-		return parentNs
-	}
+	const resolveElNs = resolveElementNamespace
 
 	for (let qIdx = 0; qIdx <= quasiIndex; qIdx++) {
 		const q = tpl.quasis[qIdx]
@@ -316,31 +315,41 @@ function scanCursorContext(tpl, quasiIndex, offset) {
 }
 
 /**
- * Determine if the remaining text of the current quasi already closes the open tag (`>` or `/>`)
- * before another `<` starts.
+ * Determine if the open tag is already closed (`>` or `/>`) ahead of `offset`,
+ * scanning across subsequent quasis (e.g. `<${Counter} | count=${1} />`) while skipping quoted strings.
+ * @param {import('../htm-parser/extract.js').TemplateMatch} tpl
+ * @param {number} quasiIndex
+ * @param {number} offset
  */
-function hasClosingAngleBracketAhead(remainingQuasiText) {
-	for (let i = 0; i < remainingQuasiText.length; i++) {
-		const ch = remainingQuasiText[i]
-		if (ch === '>') return true
-		if (ch === '<') return false
+function hasClosingAngleBracketAhead(tpl, quasiIndex, offset) {
+	let quote = ''
+	for (let qIdx = quasiIndex; qIdx < tpl.quasis.length; qIdx++) {
+		const q = tpl.quasis[qIdx]
+		const startInQuasi = qIdx === quasiIndex ? offset - q.start : 0
+		const text = q.raw
+		for (let i = startInQuasi; i < text.length; i++) {
+			const ch = text[i]
+			if (quote) {
+				if (ch === quote) quote = ''
+				continue
+			}
+			if (ch === '"' || ch === "'") {
+				quote = ch
+			} else if (ch === '>') {
+				return true
+			} else if (ch === '<') {
+				return false
+			}
+		}
 	}
 	return false
 }
 
 /**
- * Build a temporary Virtual Typed-JS probe string + virtual cursor offset for TS prop completions.
- * @param {string} source
- * @param {number} replaceStart
- * @param {number} offset
- * @param {string} prefix
- * @param {boolean} needsClose
- * @param {{ tags?: string[] }} [options]
- * @returns {{ probeCode: string, virtualPos: number } | null}
+ * Lower a scratch source containing PROBE_SENTINEL and replace the sentinel with `prefix`
+ * so TypeScript's completion engine sees the exact virtual cursor inside the props object.
  */
-function buildAttrCompletionProbe(source, replaceStart, offset, prefix, needsClose, options) {
-	const suffix = needsClose ? ' />' : ' '
-	const scratchSource = source.slice(0, replaceStart) + PROBE_SENTINEL + suffix + source.slice(offset)
+function lowerSentinelProbe(scratchSource, prefix, options) {
 	const lowered = lowerSource(scratchSource, options)
 	if (!lowered.changed) return null
 
@@ -355,12 +364,16 @@ function buildAttrCompletionProbe(source, replaceStart, offset, prefix, needsClo
 }
 
 /**
+ * Build a temporary Virtual Typed-JS probe string + virtual cursor offset for TS prop completions.
+ */
+function buildAttrCompletionProbe(source, replaceStart, offset, prefix, needsClose, options) {
+	const suffix = needsClose ? ' />' : ' '
+	const scratchSource = source.slice(0, replaceStart) + PROBE_SENTINEL + suffix + source.slice(offset)
+	return lowerSentinelProbe(scratchSource, prefix, options)
+}
+
+/**
  * Build a completion probe when the cursor is inside a spread object literal `<el ...${{ | }}>`.
- * @param {string} source
- * @param {import('../htm-parser/extract.js').TemplateMatch} tpl
- * @param {number} exprIndex
- * @param {number} offset
- * @param {{ tags?: string[] }} [options]
  */
 function buildSpreadCompletionProbe(source, tpl, exprIndex, offset, options) {
 	const expr = tpl.expressions[exprIndex]
@@ -386,17 +399,9 @@ function buildSpreadCompletionProbe(source, tpl, exprIndex, offset, options) {
 	const spreadDotsIdx = prevQuasi.start + prevQuasi.raw.lastIndexOf('...')
 	const holeEnd = expr.end + 1
 	const scratchSource = source.slice(0, spreadDotsIdx) + PROBE_SENTINEL + source.slice(holeEnd)
-	const lowered = lowerSource(scratchSource, options)
-	if (!lowered.changed) return null
-
-	const marker = `"${PROBE_SENTINEL}": true`
-	const idx = lowered.code.indexOf(marker)
-	if (idx === -1) return null
-
-	const replacement = prefix || ' '
-	const probeCode = lowered.code.slice(0, idx) + replacement + lowered.code.slice(idx + marker.length)
-	const virtualPos = idx + (prefix ? prefix.length : 0)
-	return { probeCode, virtualPos, prefix, replaceStart, replaceEnd: offset, isSpread: true }
+	const loweredProbe = lowerSentinelProbe(scratchSource, prefix, options)
+	if (!loweredProbe) return null
+	return { ...loweredProbe, prefix, replaceStart, replaceEnd: offset, isSpread: true }
 }
 
 /**
@@ -475,8 +480,7 @@ export async function getTemplateCompletions(source, offset, filePath, tsService
 	}
 
 	if (ctx.kind === 'attrName') {
-		const remainingQuasi = loc.quasi.raw.slice(offset - loc.quasi.start)
-		const needsClose = !hasClosingAngleBracketAhead(remainingQuasi)
+		const needsClose = !hasClosingAngleBracketAhead(tpl, loc.quasiIndex, offset)
 
 		// Try real TypeScript completions first (works for both Preact intrinsic elements and custom components!)
 		if (tsService) {

@@ -109,3 +109,28 @@ test('offsetToLineColumn computes accurate 1-based line and column', () => {
 	assert.deepEqual(offsetToLineColumn(src, 6), { line: 2, column: 1 })
 	assert.deepEqual(offsetToLineColumn(src, 14), { line: 3, column: 3 })
 })
+
+test('regression: $htm.bind, strictTags, unclosed template at EOF, and unclosed curly attr', () => {
+	// $ in htm identifier must be regex-escaped
+	assert.deepEqual(
+		[...discoverHtmTagNames(`import $htm from 'htm'; const view = $htm.bind(h)`)],
+		['html', 'view'],
+	)
+	// strictTags disables auto-discovery
+	assert.deepEqual(
+		[...discoverHtmTagNames(`import { html as markup } from 'htm/preact'`, { tags: ['custom'], strictTags: true })],
+		['custom'],
+	)
+	// Unclosed template literal at EOF retains its trailing quasi
+	const unclosed = extractTemplates(`const x = html\`<div`)
+	assert.equal(unclosed.length, 1)
+	assert.equal(unclosed[0].quasis.length, 1)
+	assert.equal(unclosed[0].quasis[0].raw, '<div')
+
+	// Unclosed `{` in unquoted attr bails on newline instead of swallowing subsequent tags
+	const [tpl] = extractTemplates(`const x = html\`<button onClick={save\n><span>ok</span></button>\``)
+	const { children } = parseHtmTemplate(tpl.quasis, tpl.expressions)
+	const btn = children.find(n => n.type === 'element' && n.tag === 'button')
+	assert.ok(btn)
+	assert.ok(btn.children.some(n => n.type === 'element' && n.tag === 'span'))
+})

@@ -69,7 +69,7 @@ function stripCommentsAndStringsForDiscovery(source) {
 	while (i < len) {
 		const ch = source[i]
 		const next = source[i + 1]
-		if (ch === '"' || ch === "'") {
+		if (ch === '"' || ch === "'" || ch === '`') {
 			const quote = ch
 			out += ch
 			i++
@@ -115,9 +115,11 @@ function stripCommentsAndStringsForDiscovery(source) {
  * @returns {Set<string>}
  */
 export function discoverHtmTagNames(source, options = {}) {
-	const cleaned = stripCommentsAndStringsForDiscovery(source)
 	const defaultTags = options.tags ? [...options.tags] : ['html']
-	const discovered = new Set(options.strictTags ? defaultTags : defaultTags)
+	if (options.strictTags) return new Set(defaultTags)
+
+	const cleaned = stripCommentsAndStringsForDiscovery(source)
+	const discovered = new Set(defaultTags)
 	const excluded = new Set()
 	const htmIdentifiers = new Set()
 
@@ -184,7 +186,8 @@ export function discoverHtmTagNames(source, options = {}) {
 
 	// 3. Inspect `const markup = htm.bind(h)` bindings
 	for (const htmId of htmIdentifiers) {
-		const bindRegex = new RegExp(`(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*${htmId}\\s*\\.\\s*bind\\s*\\(`, 'g')
+		const escapedId = htmId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+		const bindRegex = new RegExp(`(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*${escapedId}\\s*\\.\\s*bind\\s*\\(`, 'g')
 		while ((match = bindRegex.exec(cleaned)) !== null) {
 			discovered.add(match[1])
 			excluded.delete(match[1])
@@ -318,6 +321,7 @@ export function extractTemplates(source, options = {}) {
 				const expressions = []
 				let quasiStart = i
 
+				let closed = false
 				while (i < len) {
 					const tc = source[i]
 					if (tc === '\\') {
@@ -327,18 +331,22 @@ export function extractTemplates(source, options = {}) {
 					if (tc === '`') {
 						quasis.push({ raw: source.slice(quasiStart, i), start: quasiStart, end: i })
 						i++ // skip closing `
+						closed = true
 						break
 					}
 					if (tc === '$' && source[i + 1] === '{') {
 						quasis.push({ raw: source.slice(quasiStart, i), start: quasiStart, end: i })
 						const exprStart = i + 2
 						i = scanCode(exprStart, true)
-						const exprEnd = i - 1 // before the closing }
+						const exprEnd = i > exprStart && source[i - 1] === '}' ? i - 1 : i
 						expressions.push({ text: source.slice(exprStart, exprEnd), start: exprStart, end: exprEnd })
 						quasiStart = i
 						continue
 					}
 					i++
+				}
+				if (!closed) {
+					quasis.push({ raw: source.slice(quasiStart, i), start: quasiStart, end: i })
 				}
 
 				if (tagInfo && tagNames.has(tagInfo.name)) {

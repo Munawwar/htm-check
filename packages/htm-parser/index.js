@@ -1,5 +1,5 @@
 export { discoverHtmTagNames, extractTemplates } from './extract.js'
-export { parseHtmTemplate, VOID_HTML_TAGS } from './parse.js'
+export { parseHtmTemplate, resolveChildrenNamespace, resolveElementNamespace, VOID_HTML_TAGS } from './parse.js'
 
 /**
  * Compute 1-based line and column from a 0-based character offset.

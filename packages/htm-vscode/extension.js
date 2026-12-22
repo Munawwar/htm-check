@@ -55,20 +55,26 @@ class StdioLspClient {
 	start() {
 		this.proc = spawn(process.execPath, [this.serverPath, '--stdio', ...this.args], {
 			cwd: this.workspaceRoot || process.cwd(),
+			// Inside VS Code's Electron Extension Host, process.execPath is Electron — run it as Node!
+			env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
 			stdio: ['pipe', 'pipe', 'pipe'],
 		})
 
+		this.proc.stderr.resume()
 		this.proc.stdout.on('data', chunk => {
 			this.buffer = Buffer.concat([this.buffer, chunk])
 			this._drainBuffer()
 		})
 
-		this.proc.on('exit', () => {
+		const rejectAllPending = err => {
 			for (const [, entry] of this.pending) {
-				entry.reject(new Error('htm-lsp exited unexpectedly'))
+				entry.reject(err)
 			}
 			this.pending.clear()
-		})
+		}
+
+		this.proc.on('error', err => rejectAllPending(err))
+		this.proc.on('exit', () => rejectAllPending(new Error('htm-lsp exited unexpectedly')))
 
 		this.readyPromise = this.request('initialize', {
 			processId: process.pid,

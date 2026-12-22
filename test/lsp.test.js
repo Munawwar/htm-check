@@ -191,6 +191,7 @@ export const t2 = html\`<svg><linearG\`
 export const t3 = html\`<input dis />\`
 export const t4 = html\`<\${Counter}  />\`
 export const t5 = html\`<\${Counter} label="Hi" cou\`
+export const t5b = html\`<\${Counter}  count=\${1} />\`
 export const t6 = html\`<\${Counter} ...\${{  }} />\`
 export const outside = 123
 `
@@ -244,6 +245,16 @@ export const outside = 123
 		assert.ok(labels5.includes('count'))
 		assert.ok(!labels5.includes('label'))
 
+		// 5b. Completion BEFORE a later interpolated attribute (tag closes in a later quasi)
+		const c5b = await harness.request('textDocument/completion', {
+			textDocument: { uri: docUri },
+			position: posOf(text, '<${Counter}  count=${1} />', 12),
+		})
+		const labels5b = c5b?.items?.map(i => i.label) || []
+		assert.ok(labels5b.includes('label'))
+		assert.ok(labels5b.includes('onIncrement'))
+		assert.ok(!labels5b.includes('count'))
+
 		// 6. Spread object literal prop completion
 		const c6 = await harness.request('textDocument/completion', {
 			textDocument: { uri: docUri },
@@ -295,6 +306,19 @@ export const b = html\`<\${Counter} label="Hi" count=\${42} onIncrement=\${() =>
 		})
 		assert.ok(hProp?.contents?.value?.includes('count'))
 		assert.ok(hProp?.contents?.value?.includes('number'))
+
+		// Edit document (shift lines + add new prop) and verify hover snapshot refreshes immediately
+		const updatedText = `// shifted line 1\n// shifted line 2\n${text.replace('count=${42}', 'label="Updated" count=${99}')}`
+		harness.notify('textDocument/didChange', {
+			textDocument: { uri: docUri, version: 2 },
+			contentChanges: [{ text: updatedText }],
+		})
+		const hAfterEdit = await harness.request('textDocument/hover', {
+			textDocument: { uri: docUri },
+			position: posOf(updatedText, 'count=${99}', 2),
+		})
+		assert.ok(hAfterEdit?.contents?.value?.includes('count'))
+		assert.ok(hAfterEdit?.contents?.value?.includes('number'))
 	} finally {
 		await harness.close()
 	}

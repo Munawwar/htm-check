@@ -161,6 +161,7 @@ test('Rule: htm/invalid-element-parent', () => {
 test('Rule: htm/conflicting-class-attr', () => {
 	expectRule(`const x = html\`<div class="a" className="b"></div>\``, RULE_IDS.conflictingClassAttr)
 	expectRule(`const x = html\`<div className="a" class="b"></div>\``, RULE_IDS.conflictingClassAttr)
+	expectRule(`const x = html\`<div CLASS="a" className="b"></div>\``, RULE_IDS.conflictingClassAttr)
 })
 
 test('Rule: htm/string-event-handler', () => {

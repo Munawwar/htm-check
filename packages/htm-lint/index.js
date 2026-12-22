@@ -320,10 +320,11 @@ export function lintSource(source, filePath = '<memory>', options = {}) {
 
 					// Rule: conflicting `class` and `className` on HTML/SVG elements
 					if (isStatic) {
-						if (attr.name === 'class') {
+						const lowerAttr = attr.name.toLowerCase()
+						if (lowerAttr === 'class') {
 							if (hasClassNameAttr && !secondClassConflictAttr) secondClassConflictAttr = attr
 							hasClassAttr = true
-						} else if (attr.name === 'className') {
+						} else if (lowerAttr === 'classname') {
 							if (hasClassAttr && !secondClassConflictAttr) secondClassConflictAttr = attr
 							hasClassNameAttr = true
 						}

@@ -2,8 +2,18 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
-import { lowerSource, mapGeneratedSpan, PREACT_HELPER_DTS } from '../htm-typecheck/lower.js'
-import { canResolvePreact, resolveTypeScriptPackage } from '../htm-typecheck/ts-adapter.js'
+import {
+	cleanTsDiagnosticMessage,
+	lowerSource,
+	mapGeneratedSpan,
+	PREACT_HELPER_DTS,
+} from '../htm-typecheck/lower.js'
+import {
+	canResolvePreact,
+	normalizeConfigOptions,
+	resolveExportFile,
+	resolveTypeScriptPackage,
+} from '../htm-typecheck/ts-adapter.js'
 
 /**
  * Find the nearest directory containing tsconfig.json or jsconfig.json,
@@ -25,24 +35,17 @@ function findNearestProject(filePath, workspaceRoot) {
 		dir = path.dirname(dir)
 	}
 
-	const fallbackDir = workspaceRoot && fs.existsSync(workspaceRoot) ? path.resolve(workspaceRoot) : path.dirname(path.resolve(filePath))
+	const fallbackDir =
+		workspaceRoot && fs.existsSync(workspaceRoot)
+			? path.resolve(workspaceRoot)
+			: path.dirname(path.resolve(filePath))
 	return { configPath: null, projectDir: fallbackDir }
-}
-
-/**
- * Resolve subpath export file from TypeScript package.json.
- */
-function resolveExportFile(pkgDir, pkg, subpath) {
-	const entry = pkg.exports?.[subpath]
-	const rel = typeof entry === 'string' ? entry : entry?.import || entry?.default
-	if (!rel) throw new Error(`TypeScript package at ${pkgDir} does not export "${subpath}".`)
-	return path.resolve(pkgDir, rel)
 }
 
 /**
  * Stateful per-project TypeScript Language Service wrapper for htm-lsp.
  * Supports:
- * - TypeScript 7.1+ via `typescript/async` + `typescript/fs` (`createFileSystemLayer` + incremental snapshots)
+ * - TypeScript 7.1+ via `typescript/async` + `typescript/fs` (`createFileSystemLayer`)
  * - TypeScript 5.x/6.x via `ts.createLanguageService`
  */
 class ProjectTsSession {
@@ -71,6 +74,7 @@ class ProjectTsSession {
 		this.ts7Fs = null
 		this.api = null
 		this.snapshot = null
+		this.snapshotDirty = true
 		this.baseRootFiles = []
 		this.compilerOptions = null
 
@@ -105,6 +109,15 @@ class ProjectTsSession {
 		this.initialized = true
 	}
 
+	_preloadDiskFiles() {
+		for (const filePath of this.baseRootFiles) {
+			if (filePath.endsWith('.d.ts') || !fs.existsSync(filePath)) continue
+			const raw = fs.readFileSync(filePath, 'utf8')
+			const lowered = lowerSource(raw, { tags: this.tags })
+			if (lowered.changed) this.diskLoweredCache.set(filePath, lowered.code)
+		}
+	}
+
 	async _initTs7() {
 		const asyncFile = resolveExportFile(this.resolvedTs.pkgDir, this.resolvedTs.pkg, './async')
 		const fsFile = resolveExportFile(this.resolvedTs.pkgDir, this.resolvedTs.pkg, './fs')
@@ -128,21 +141,11 @@ class ProjectTsSession {
 			const parsed = await this.api.parseConfigFile(this.configPath)
 			if (!parsed.errors?.length) {
 				this.baseRootFiles = [...parsed.fileNames]
-				this.compilerOptions = { ...parsed.options, noEmit: true }
-				if (path.basename(this.configPath) === 'jsconfig.json' && this.compilerOptions.checkJs === undefined) {
-					this.compilerOptions.checkJs = true
-					this.compilerOptions.allowJs = true
-				}
+				this.compilerOptions = normalizeConfigOptions(parsed.options, this.configPath)
 			}
 		}
 
-		// Pre-lower other project files on disk so cross-file component types stay accurate
-		for (const filePath of this.baseRootFiles) {
-			if (filePath.endsWith('.d.ts') || !fs.existsSync(filePath)) continue
-			const raw = fs.readFileSync(filePath, 'utf8')
-			const lowered = lowerSource(raw, { tags: this.tags })
-			if (lowered.changed) this.diskLoweredCache.set(filePath, lowered.code)
-		}
+		this._preloadDiskFiles()
 	}
 
 	async _initLegacy() {
@@ -172,21 +175,12 @@ class ProjectTsSession {
 				)
 				if (!parsed.errors?.length) {
 					this.baseRootFiles = [...parsed.fileNames]
-					this.compilerOptions = { ...parsed.options, noEmit: true }
-					if (path.basename(this.configPath) === 'jsconfig.json' && this.compilerOptions.checkJs === undefined) {
-						this.compilerOptions.checkJs = true
-						this.compilerOptions.allowJs = true
-					}
+					this.compilerOptions = normalizeConfigOptions(parsed.options, this.configPath)
 				}
 			}
 		}
 
-		for (const filePath of this.baseRootFiles) {
-			if (filePath.endsWith('.d.ts') || !fs.existsSync(filePath)) continue
-			const raw = fs.readFileSync(filePath, 'utf8')
-			const lowered = lowerSource(raw, { tags: this.tags })
-			if (lowered.changed) this.diskLoweredCache.set(filePath, lowered.code)
-		}
+		this._preloadDiskFiles()
 
 		const self = this
 		this.legacyHost = {
@@ -265,19 +259,40 @@ class ProjectTsSession {
 		return entries
 	}
 
+	async _ensureFreshTs7Snapshot(extraFile) {
+		if (this.snapshot && !this.snapshotDirty) return this.snapshot
+		const { createFileSystemLayer } = this.ts7Fs
+		const nextSnapshot = await this.api.createSnapshot({
+			fileSystem: createFileSystemLayer(this._buildLayerEntries()),
+			createPrograms: [
+				{
+					rootFiles: this._getRootFiles(extraFile),
+					compilerOptions: this.compilerOptions,
+				},
+			],
+		})
+		const oldSnapshot = this.snapshot
+		this.snapshot = nextSnapshot
+		this.snapshotDirty = false
+		if (oldSnapshot) await oldSnapshot.dispose()
+		return nextSnapshot
+	}
+
 	/**
-	 * Update open document contents in memory.
+	 * Update open document contents in memory. Skips re-lowering if text is unchanged.
 	 * @param {string} filePath
 	 * @param {string} source
 	 */
 	updateDocument(filePath, source) {
 		const prev = this.openDocs.get(filePath)
+		if (prev && prev.source === source) return
 		const lowered = lowerSource(source, { tags: this.tags })
 		this.openDocs.set(filePath, {
 			source,
 			lowered,
 			version: (prev?.version || 0) + 1,
 		})
+		this.snapshotDirty = true
 	}
 
 	/**
@@ -295,6 +310,7 @@ class ProjectTsSession {
 			this.diskLoweredCache.delete(filePath)
 		}
 		this.legacyVersions.set(filePath, (this.legacyVersions.get(filePath) || 0) + 1)
+		this.snapshotDirty = true
 	}
 
 	/**
@@ -314,22 +330,9 @@ class ProjectTsSession {
 
 			let rawDiags = []
 			if (this.resolvedTs.isTs7) {
-				const { createFileSystemLayer } = this.ts7Fs
 				const { flattenDiagnosticMessage } = this.ts7Mod
-				const nextSnapshot = await this.api.createSnapshot({
-					fileSystem: createFileSystemLayer(this._buildLayerEntries()),
-					createPrograms: [
-						{
-							rootFiles: this._getRootFiles(filePath),
-							compilerOptions: this.compilerOptions,
-						},
-					],
-				})
-				const oldSnapshot = this.snapshot
-				this.snapshot = nextSnapshot
-				if (oldSnapshot) await oldSnapshot.dispose()
-
-				const program = nextSnapshot.operation.createdPrograms[0]
+				const snap = await this._ensureFreshTs7Snapshot(filePath)
+				const program = snap.operation.createdPrograms[0]
 				const [syntactic, semantic] = await Promise.all([
 					program.getSyntacticDiagnostics(filePath),
 					program.getSemanticDiagnostics(filePath),
@@ -364,15 +367,11 @@ class ProjectTsSession {
 			const mapped = []
 			for (const d of rawDiags) {
 				const pos = mapGeneratedSpan(doc.lowered.segments, d.start, d.end)
-				const insideTemplate = ranges.some(r => pos.start >= r.start && pos.start <= r.end)
-				if (!insideTemplate) continue
+				if (!ranges.some(r => pos.start >= r.start && pos.start <= r.end)) continue
 				mapped.push({
 					code: d.code,
 					severity: d.severity,
-					message: d.message
-						.replace(/__HtmDataAttrs/g, 'HtmDataAttributes')
-						.replace(/__HtmElProps<[^>]+>/g, 'IntrinsicElementProps')
-						.replace(/__HtmCompProps<[^>]+>/g, 'ComponentProps'),
+					message: cleanTsDiagnosticMessage(d.message),
 					start: pos.start,
 					end: pos.end,
 				})
@@ -433,6 +432,7 @@ class ProjectTsSession {
 
 	/**
 	 * Query TypeScript symbol/type info at `virtualPos` in the lowered file for hover tooltips.
+	 * Refreshes the TS 7 snapshot automatically whenever the document changed.
 	 * @param {string} filePath
 	 * @param {string} source
 	 * @param {number} virtualPos
@@ -444,19 +444,8 @@ class ProjectTsSession {
 			this.updateDocument(filePath, source)
 
 			if (this.resolvedTs.isTs7) {
-				if (!this.snapshot) {
-					const { createFileSystemLayer } = this.ts7Fs
-					this.snapshot = await this.api.createSnapshot({
-						fileSystem: createFileSystemLayer(this._buildLayerEntries()),
-						createPrograms: [
-							{
-								rootFiles: this._getRootFiles(filePath),
-								compilerOptions: this.compilerOptions,
-							},
-						],
-					})
-				}
-				const project = this.snapshot.operation.createdPrograms[0].getProject()
+				const snap = await this._ensureFreshTs7Snapshot(filePath)
+				const project = snap.operation.createdPrograms[0].getProject()
 				const sym = await project.checker.getSymbolAtPosition(filePath, virtualPos)
 				if (!sym) return null
 				const type = await project.checker.getTypeOfSymbol(sym)

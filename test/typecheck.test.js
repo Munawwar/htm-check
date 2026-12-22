@@ -33,6 +33,11 @@ export const b = html\`<a /><b />\`
 	assert.ok(res.code.includes('"disabled": true'))
 	assert.ok(res.code.includes('__htmEl("span"'))
 	assert.ok(res.code.includes('[__htmEl("a", null), __htmEl("b", null)]'))
+
+	// Component with both explicit `children` prop and child elements still preserves child elements
+	const bothChildren = lowerSource(`import { html } from 'htm/preact'\nexport const c = html\`<\${Box} children=\${x}><span>y</span><//>\``)
+	assert.ok(bothChildren.code.includes('"children": (x)'))
+	assert.ok(bothChildren.code.includes('__htmEl("span", null, "y")'))
 })
 
 test('TS 7.1: valid Preact + JSDoc + Signals + TS fixture passes with zero lint & typecheck errors', async () => {

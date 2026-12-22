@@ -385,8 +385,8 @@ export function lowerSource(source, options = {}) {
 			builder.appendSynthetic(' }', el.openStart, el.openEnd)
 		}
 
-		// 3. Rest children arguments (for intrinsic elements, and also passed when component already had children prop)
-		if (!isComponent && meaningfulChildren.length > 0) {
+		// 3. Rest children arguments (for intrinsic elements, or components that also had an explicit `children` prop)
+		if (!passChildrenInProps && meaningfulChildren.length > 0) {
 			for (const child of meaningfulChildren) {
 				builder.appendSynthetic(', ', child.start, child.end)
 				emitTemplateNode(child, tpl)
@@ -445,4 +445,46 @@ export function lowerSource(source, options = {}) {
 		segments: builder.segments,
 		templateRanges: allTemplates.map(t => ({ start: t.start, end: t.end })),
 	}
+}
+
+/**
+ * Strip internal ambient helper names if TypeScript echoes them in diagnostic messages.
+ * @param {string} message
+ * @returns {string}
+ */
+export function cleanTsDiagnosticMessage(message) {
+	return message
+		.replace(/__HtmDataAttrs/g, 'HtmDataAttributes')
+		.replace(/__HtmElProps<[^>]+>/g, 'IntrinsicElementProps')
+		.replace(/__HtmCompProps<[^>]+>/g, 'ComponentProps')
+}
+
+export const LINT_RULES_THAT_SUPPRESS_OVERLAPPING_TS = new Set([
+	'htm/duplicate-attribute',
+	'htm/uninterpolated-component',
+	'htm/invalid-element-name',
+	'htm/jsx-curly-syntax',
+	'htm/string-event-handler',
+])
+
+/**
+ * Suppress noisy secondary TypeScript diagnostics that overlap a clearer `htm/*` lint error
+ * on the same file/range. Works for both CLI diagnostics (with `filePath`) and single-file LSP diagnostics.
+ * @template {{ filePath?: string | null, code: string, start: number, end: number }} T
+ * @param {{ filePath?: string | null, code: string, start: number, end: number }[]} lintDiagnostics
+ * @param {T[]} typeDiagnostics
+ * @returns {T[]}
+ */
+export function deduplicateOverlappingTypeErrors(lintDiagnostics, typeDiagnostics) {
+	const suppressing = lintDiagnostics.filter(d => LINT_RULES_THAT_SUPPRESS_OVERLAPPING_TS.has(d.code))
+	if (!suppressing.length) return typeDiagnostics
+
+	return typeDiagnostics.filter(td => {
+		return !suppressing.some(
+			ld =>
+				(!ld.filePath || !td.filePath || ld.filePath === td.filePath) &&
+				td.start <= ld.end &&
+				td.end >= ld.start,
+		)
+	})
 }

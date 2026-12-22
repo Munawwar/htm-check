@@ -2,10 +2,22 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { offsetToLineColumn } from '../htm-parser/index.js'
 import { collectLintFiles, lintFiles } from '../htm-lint/index.js'
-import { lowerSource, mapGeneratedSpan, PREACT_HELPER_DTS } from './lower.js'
-import { canResolvePreact, resolveTypeScriptPackage, runTypeScriptCheck } from './ts-adapter.js'
+import {
+	cleanTsDiagnosticMessage,
+	deduplicateOverlappingTypeErrors,
+	lowerSource,
+	mapGeneratedSpan,
+	PREACT_HELPER_DTS,
+} from './lower.js'
+import { canResolvePreact, runTypeScriptCheck } from './ts-adapter.js'
 
-export { lowerSource, mapGeneratedSpan, PREACT_HELPER_DTS } from './lower.js'
+export {
+	cleanTsDiagnosticMessage,
+	deduplicateOverlappingTypeErrors,
+	lowerSource,
+	mapGeneratedSpan,
+	PREACT_HELPER_DTS,
+} from './lower.js'
 export { resolveTypeScriptPackage } from './ts-adapter.js'
 
 /**
@@ -52,57 +64,7 @@ export function resolveProjectConfig(cwd, explicitProject) {
 }
 
 /**
- * Discover candidate project source files from tsconfig/jsconfig or explicit targets
- * so we know which files to pre-lower into the virtual filesystem.
- * @param {{
- *   projectDir: string,
- *   configPath: string | null,
- *   targets: string[],
- *   typescriptPath?: string,
- * }} params
- * @returns {Promise<string[]>}
- */
-async function discoverProjectFiles(params) {
-	if (params.targets.length > 0) {
-		return collectLintFiles(params.targets, params.projectDir)
-	}
-	if (!params.configPath) {
-		return collectLintFiles(['.'], params.projectDir)
-	}
-
-	// Ask the resolved TS package to parse config file names accurately (respecting include/exclude/extends)
-	const resolved = resolveTypeScriptPackage(params.projectDir, params.typescriptPath)
-	if (resolved.isTs7) {
-		const entry = resolved.pkg.exports['./sync']
-		const rel = typeof entry === 'string' ? entry : entry.import || entry.default
-		const { pathToFileURL } = await import('node:url')
-		const { API } = await import(pathToFileURL(path.resolve(resolved.pkgDir, rel)).href)
-		const api = new API({ cwd: params.projectDir })
-		try {
-			const parsed = api.parseConfigFile(params.configPath)
-			return (parsed.fileNames || []).filter(f => !f.endsWith('.d.ts'))
-		} finally {
-			api.close()
-		}
-	}
-
-	const { createRequire } = await import('node:module')
-	const req = createRequire(path.join(resolved.pkgDir, 'package.json'))
-	const ts = req(path.join(resolved.pkgDir, resolved.pkg.main || 'lib/typescript.js'))
-	const readResult = ts.readConfigFile(params.configPath, ts.sys.readFile)
-	if (readResult.error) return collectLintFiles(['.'], params.projectDir)
-	const parsed = ts.parseJsonConfigFileContent(
-		readResult.config,
-		ts.sys,
-		path.dirname(params.configPath),
-		undefined,
-		params.configPath,
-	)
-	return (parsed.fileNames || []).filter(f => !f.endsWith('.d.ts'))
-}
-
-/**
- * Run Virtual Typed-JS type-checking over a project.
+ * Run Virtual Typed-JS type-checking over a project in a single TypeScript pass.
  *
  * @param {{
  *   cwd?: string,
@@ -112,7 +74,7 @@ async function discoverProjectFiles(params) {
  *   strictTags?: boolean,
  *   typescriptPath?: string,
  * }} [options]
- * @returns {Promise<{ engine: string, filesChecked: number, diagnostics: CheckDiagnostic[] }>}
+ * @returns {Promise<{ engine: string, filesChecked: number, files: string[], diagnostics: CheckDiagnostic[] }>}
  */
 export async function typecheckProject(options = {}) {
 	const cwd = path.resolve(options.cwd || process.cwd())
@@ -125,40 +87,42 @@ export async function typecheckProject(options = {}) {
 		)
 	}
 
-	const candidateFiles = await discoverProjectFiles({
-		projectDir,
-		configPath,
-		targets,
-		typescriptPath: options.typescriptPath,
-	})
+	const effectiveConfigPath = targets.length > 0 ? null : configPath
+	const explicitRootFiles =
+		targets.length > 0
+			? collectLintFiles(targets, projectDir)
+			: effectiveConfigPath
+				? []
+				: collectLintFiles(['.'], projectDir)
 
-	/** @type {Map<string, string>} */
-	const virtualFiles = new Map()
+	const helperPath = path.join(projectDir, '__htm_check_helpers.d.ts')
 	/** @type {Map<string, { source: string, lowered: ReturnType<typeof lowerSource> }>} */
 	const loweredByFile = new Map()
 
-	const helperPath = path.join(projectDir, '__htm_check_helpers.d.ts')
-	virtualFiles.set(helperPath, PREACT_HELPER_DTS)
-
-	for (const filePath of candidateFiles) {
-		if (!fs.existsSync(filePath)) continue
-		const source = fs.readFileSync(filePath, 'utf8')
-		const lowered = lowerSource(source, { tags: options.tags, strictTags: options.strictTags })
-		if (lowered.changed) {
-			virtualFiles.set(filePath, lowered.code)
-			loweredByFile.set(filePath, { source, lowered })
-		}
-	}
-
 	const tsResult = await runTypeScriptCheck({
 		projectDir,
-		configPath: targets.length > 0 ? null : configPath,
-		rootFiles: candidateFiles,
-		virtualFiles,
+		configPath: effectiveConfigPath,
+		rootFiles: explicitRootFiles,
 		helperPath,
 		typescriptPath: options.typescriptPath,
+		prepareVirtualFiles(fileNames) {
+			/** @type {Map<string, string>} */
+			const virtualFiles = new Map([[helperPath, PREACT_HELPER_DTS]])
+			for (const filePath of fileNames) {
+				if (!fs.existsSync(filePath)) continue
+				const source = fs.readFileSync(filePath, 'utf8')
+				const lowered = lowerSource(source, { tags: options.tags, strictTags: options.strictTags })
+				if (lowered.changed) {
+					virtualFiles.set(filePath, lowered.code)
+					loweredByFile.set(filePath, { source, lowered })
+				}
+			}
+			return virtualFiles
+		},
 	})
 
+	/** @type {Map<string, string>} */
+	const rawFileCache = new Map()
 	/** @type {CheckDiagnostic[]} */
 	const diagnostics = tsResult.diagnostics.map(d => {
 		const filePath = d.fileName || null
@@ -177,25 +141,23 @@ export async function typecheckProject(options = {}) {
 				line = lc.line
 				column = lc.column
 			} else if (fs.existsSync(filePath)) {
-				const raw = fs.readFileSync(filePath, 'utf8')
+				let raw = rawFileCache.get(filePath)
+				if (raw === undefined) {
+					raw = fs.readFileSync(filePath, 'utf8')
+					rawFileCache.set(filePath, raw)
+				}
 				const lc = offsetToLineColumn(raw, start)
 				line = lc.line
 				column = lc.column
 			}
 		}
 
-		// Clean internal helper names if TS ever echoes them in messages
-		const cleanMessage = d.message
-			.replace(/__HtmDataAttrs/g, 'HtmDataAttributes')
-			.replace(/__HtmElProps<[^>]+>/g, 'IntrinsicElementProps')
-			.replace(/__HtmCompProps<[^>]+>/g, 'ComponentProps')
-
 		return {
 			source: 'typecheck',
 			filePath,
 			code: `TS${d.code}`,
 			severity: d.category,
-			message: cleanMessage,
+			message: cleanTsDiagnosticMessage(d.message),
 			start,
 			end,
 			line,
@@ -207,10 +169,34 @@ export async function typecheckProject(options = {}) {
 
 	return {
 		engine: tsResult.engine,
-		filesChecked: candidateFiles.length,
-		files: candidateFiles,
+		filesChecked: tsResult.files.length,
+		files: tsResult.files,
 		diagnostics,
 	}
+}
+
+/**
+ * Lint a list of files and map results to unified CheckDiagnostic objects.
+ * @param {string[]} files
+ * @param {{ tags?: string[], strictTags?: boolean, disabledRules?: string[] }} options
+ * @returns {CheckDiagnostic[]}
+ */
+function toCheckLintDiagnostics(files, options) {
+	return lintFiles(files, {
+		tags: options.tags,
+		strictTags: options.strictTags,
+		disabledRules: options.disabledRules,
+	}).map(d => ({
+		source: 'lint',
+		filePath: d.filePath,
+		code: d.ruleId,
+		severity: d.severity,
+		message: d.message,
+		start: d.start,
+		end: d.end,
+		line: d.line,
+		column: d.column,
+	}))
 }
 
 /**
@@ -253,21 +239,7 @@ export async function checkProject(options = {}) {
 			lintTargets = ['.']
 		}
 		const files = collectLintFiles(lintTargets, lintCwd)
-		lintDiagnostics = lintFiles(files, {
-			tags: options.tags,
-			strictTags: options.strictTags,
-			disabledRules: options.disabledRules,
-		}).map(d => ({
-			source: 'lint',
-			filePath: d.filePath,
-			code: d.ruleId,
-			severity: d.severity,
-			message: d.message,
-			start: d.start,
-			end: d.end,
-			line: d.line,
-			column: d.column,
-		}))
+		lintDiagnostics = toCheckLintDiagnostics(files, options)
 	}
 
 	if (mode === 'typecheck' || mode === 'all') {
@@ -283,25 +255,10 @@ export async function checkProject(options = {}) {
 		typeDiagnostics = typeResult.diagnostics
 
 		if (mode === 'all') {
-			lintDiagnostics = lintFiles(typeResult.files, {
-				tags: options.tags,
-				strictTags: options.strictTags,
-				disabledRules: options.disabledRules,
-			}).map(d => ({
-				source: 'lint',
-				filePath: d.filePath,
-				code: d.ruleId,
-				severity: d.severity,
-				message: d.message,
-				start: d.start,
-				end: d.end,
-				line: d.line,
-				column: d.column,
-			}))
+			lintDiagnostics = toCheckLintDiagnostics(typeResult.files, options)
 		}
 	}
 
-	// Deduplicate noisy TS secondary errors that overlap a more specific htm/* lint error on the same span
 	const filteredTypeDiagnostics =
 		mode === 'all' ? deduplicateOverlappingTypeErrors(lintDiagnostics, typeDiagnostics) : typeDiagnostics
 
@@ -313,29 +270,6 @@ export async function checkProject(options = {}) {
 		engine,
 		diagnostics,
 	}
-}
-
-const LINT_RULES_THAT_SUPPRESS_OVERLAPPING_TS = new Set([
-	'htm/duplicate-attribute',
-	'htm/uninterpolated-component',
-	'htm/invalid-element-name',
-	'htm/jsx-curly-syntax',
-	'htm/string-event-handler',
-])
-
-function deduplicateOverlappingTypeErrors(lintDiagnostics, typeDiagnostics) {
-	const suppressing = lintDiagnostics.filter(d => LINT_RULES_THAT_SUPPRESS_OVERLAPPING_TS.has(d.code))
-	if (!suppressing.length) return typeDiagnostics
-
-	return typeDiagnostics.filter(td => {
-		if (!td.filePath) return true
-		return !suppressing.some(
-			ld =>
-				ld.filePath === td.filePath &&
-				td.start <= ld.end &&
-				td.end >= ld.start,
-		)
-	})
 }
 
 function compareDiagnostics(a, b) {
