@@ -1,0 +1,114 @@
+{
+  "name": "htm-vscode",
+  "private": true,
+  "displayName": "htm-check (Preact + htm)",
+  "description": "Syntax highlighting, HTML validation linting, and TypeScript 7+ type-checking & autocomplete for htm tagged templates",
+  "version": "0.1.0",
+  "publisher": "munawwar",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Munawwar/htm-check.git"
+  },
+  "keywords": [
+    "htm",
+    "preact",
+    "html",
+    "typescript",
+    "lsp",
+    "vscode"
+  ],
+  "engines": {
+    "vscode": "^1.89.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
+  "activationEvents": [
+    "onLanguage:javascript",
+    "onLanguage:typescript",
+    "onLanguage:javascriptreact",
+    "onLanguage:typescriptreact"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "htm-check",
+      "properties": {
+        "htmCheck.enable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable the htm-check Language Server (HTML linting, Preact type-checking, and autocompletion)."
+        },
+        "htmCheck.tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "html"
+          ],
+          "description": "Tagged template identifiers treated as htm templates."
+        },
+        "htmCheck.disabledRules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "List of htm/* lint rule IDs to disable."
+        }
+      }
+    },
+    "grammars": [
+      {
+        "injectTo": [
+          "source.js",
+          "source.js.jsx",
+          "source.jsx",
+          "source.ts",
+          "source.tsx",
+          "text.html.basic"
+        ],
+        "scopeName": "inline.htm-check",
+        "path": "./syntaxes/htm.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.html": "html",
+          "meta.embedded.block.css": "css",
+          "source.css": "css"
+        }
+      },
+      {
+        "injectTo": [
+          "source.js",
+          "source.js.jsx",
+          "source.jsx",
+          "source.ts",
+          "source.tsx",
+          "text.html.basic"
+        ],
+        "scopeName": "inline.htm-check.string.injection",
+        "path": "./syntaxes/htm-string-injection.json",
+        "embeddedLanguages": {
+          "meta.template.expression.ts": "typescript"
+        }
+      },
+      {
+        "injectTo": [
+          "source.js",
+          "source.js.jsx",
+          "source.jsx",
+          "source.ts",
+          "source.tsx",
+          "text.html.basic"
+        ],
+        "scopeName": "inline.htm-check.style.injection",
+        "path": "./syntaxes/htm-style-injection.json",
+        "embeddedLanguages": {
+          "meta.template.expression.ts": "typescript"
+        }
+      }
+    ]
+  }
+}

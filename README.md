@@ -20,6 +20,8 @@ npx htm-check lint
 
 # TypeScript type-checking only (replaces `tsc --noEmit`)
 npx htm-check typecheck
+# Run the Language Server (LSP over stdio for VS Code, Neovim, Zed, Helix)
+npx htm-check lsp --stdio
 ```
 
 When installed as a devDependency (`npm i -D htm-check`), convenience binaries are also available:
@@ -40,6 +42,7 @@ When installed as a devDependency (`npm i -D htm-check`), convenience binaries a
 htm-check [options] [files...]            Run both HTML/htm linting and TypeScript type-checking
 htm-check lint [options] [files...]       Run HTML/htm structural linter only
 htm-check typecheck [options] [files...]  Run TypeScript type-checking only
+htm-check lsp [options]                   Start the htm-check Language Server (LSP over stdio)
 
 Options:
   -p, --project <path>        Path to tsconfig.json or jsconfig.json
@@ -48,8 +51,19 @@ Options:
   --tag <name>                Additional htm tag identifier (repeatable, default: html)
   --disable-rule <ruleId>     Disable a specific htm/* lint rule (repeatable)
   --format <text|json>        Output format (default: text; json is ideal for CI & AI agents)
+  --stdio                     LSP transport flag (default for `htm-check lsp`)
   -h, --help                  Show help
 ```
+
+## IDE Support (TypeScript 7+ Compatible)
+
+Because TypeScript 7 (`tsgo` / `tsc --lsp`) removed legacy `tsserver` plugins, `htm-check` ships a **zero-dependency standalone LSP server** (`packages/htm-lsp`, launched via `htm-check lsp --stdio` or `htm-lsp`) that runs alongside your editor's TypeScript LSP across **TS 5, 6, and 7**:
+
+- **Live diagnostics:** Instant pure-JS HTML/`htm` lint squiggles + debounced template-scoped Preact type-check diagnostics (never duplicates outer JS/TS errors from `tsc --lsp`).
+- **Live autocompletion:** HTML/SVG/MathML tags, Preact intrinsic attributes (`Signalish<T>`), custom `<${Component}>` props (including while typing unclosed tags), and `...${{ }}` spread object keys.
+- **Hover tooltips:** Tag info (including `htm` void-element self-close reminders) and prop types.
+- **VS Code extension:** [`packages/htm-vscode`](packages/htm-vscode/README.md) bundles TextMate syntax highlighting for `html\`...\`` templates and launches `htm-lsp` automatically.
+- **Neovim / Zed / Helix:** Point any LSP client at `npx htm-check lsp --stdio` for JavaScript/TypeScript buffers.
 
 ## How It Works
 

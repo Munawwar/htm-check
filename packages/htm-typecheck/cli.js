@@ -7,6 +7,7 @@ Usage:
   htm-check [options] [files...]            Run both HTML/htm linting and TypeScript type-checking
   htm-check lint [options] [files...]       Run HTML/htm structural linter only (zero TS overhead)
   htm-check typecheck [options] [files...]  Run TypeScript type-checking only
+  htm-check lsp [options]                   Start the htm-check Language Server (LSP over stdio)
 
 Options:
   -p, --project <path>        Path to tsconfig.json or jsconfig.json
@@ -15,6 +16,7 @@ Options:
   --tag <name>                Additional htm tag identifier (repeatable, default: html)
   --disable-rule <ruleId>     Disable a specific htm/* lint rule (repeatable)
   --format <text|json>        Output format (default: text)
+  --stdio                     LSP transport flag (default for \`htm-check lsp\`)
   -h, --help                  Show this help message
 `
 
@@ -24,7 +26,7 @@ Options:
  * @param {'all' | 'lint' | 'typecheck'} defaultMode
  */
 export function parseCliArgs(argv, defaultMode = 'all') {
-	/** @type {'all' | 'lint' | 'typecheck'} */
+	/** @type {'all' | 'lint' | 'typecheck' | 'lsp'} */
 	let mode = defaultMode
 	/** @type {string | null} */
 	let project = null
@@ -48,6 +50,9 @@ export function parseCliArgs(argv, defaultMode = 'all') {
 			i = 1
 		} else if (argv[0] === 'check') {
 			mode = 'all'
+			i = 1
+		} else if (argv[0] === 'lsp') {
+			mode = 'lsp'
 			i = 1
 		}
 	}
@@ -81,6 +86,8 @@ export function parseCliArgs(argv, defaultMode = 'all') {
 			const val = argv[++i]
 			if (!val) throw new Error('Missing rule ID after --disable-rule')
 			disabledRules.push(val)
+		} else if (arg === '--stdio') {
+			// Accepted for editor LSP launch conventions (e.g. `htm-check lsp --stdio`)
 		} else if (arg.startsWith('-')) {
 			throw new Error(`Unknown option: ${arg}`)
 		} else {
@@ -119,6 +126,16 @@ export async function runCli(argv, io = {}) {
 	if (parsed.help) {
 		stdout.write(HELP_TEXT)
 		return 0
+	}
+
+	if (parsed.mode === 'lsp') {
+		const { startLspServer } = await import('../htm-lsp/index.js')
+		const server = startLspServer({
+			tags: parsed.tags.length ? ['html', ...parsed.tags] : undefined,
+			disabledRules: parsed.disabledRules.length ? parsed.disabledRules : undefined,
+			typescriptPath: io.typescriptPath,
+		})
+		return await server.done
 	}
 
 	try {
