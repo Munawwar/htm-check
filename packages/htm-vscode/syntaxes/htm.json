@@ -40,6 +40,36 @@
 					"include": "text.html.basic"
 				}
 			]
+		},
+		{
+			"name": "string.js.template.htmlComment.htm",
+			"contentName": "meta.embedded.block.html",
+			"begin": "(/\\*\\s*[hH][tT][mM][lL]\\s*\\*/)(\\s*)(`)",
+			"beginCaptures": {
+				"1": {
+					"name": "comment.block.js"
+				},
+				"3": {
+					"name": "punctuation.definition.string.template.begin.js"
+				}
+			},
+			"end": "(`)",
+			"endCaptures": {
+				"0": {
+					"name": "string.js"
+				},
+				"1": {
+					"name": "punctuation.definition.string.template.end.js"
+				}
+			},
+			"patterns": [
+				{
+					"include": "source.ts#template-substitution-element"
+				},
+				{
+					"include": "text.html.basic"
+				}
+			]
 		}
 	],
 	"repository": {

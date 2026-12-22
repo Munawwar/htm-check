@@ -4,7 +4,7 @@ VS Code extension for **`htm-tools`** (Preact + `htm` tagged templates), compati
 
 ## Features
 
-- Syntax highlighting inside `html\`...\`` templates (including `<${Component}>`, `<//>`, `...${spread}`, and embedded `${...}` expressions).
+- Syntax highlighting inside `html\`...\`` templates (including `<${Component}>`, `<//>`, `...${spread}`, and embedded `${...}` expressions) as well as `/* html */ \`...\`` comment-hinted HTML template strings.
 - Live HTML5 / `htm` / Preact structural validation squiggles (24 rules).
 - Live Preact component prop & intrinsic attribute type-checking and autocompletion.
 - Hover tooltips on HTML tags and component props.
