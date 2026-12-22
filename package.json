@@ -1,0 +1,59 @@
+{
+  "name": "htm-check",
+  "version": "0.1.0",
+  "description": "HTML structural linter and zero-build TypeScript type-checker for htm + Preact tagged templates",
+  "type": "module",
+  "author": "Munawwar",
+  "license": "MIT",
+  "repository": "github:Munawwar/htm-check",
+  "bin": {
+    "htm-check": "./bin/htm-check.js",
+    "htm-lint": "./bin/htm-lint.js",
+    "htm-typecheck": "./bin/htm-typecheck.js"
+  },
+  "exports": {
+    ".": "./packages/htm-typecheck/index.js",
+    "./parser": "./packages/htm-parser/index.js",
+    "./lint": "./packages/htm-lint/index.js",
+    "./typecheck": "./packages/htm-typecheck/index.js"
+  },
+  "files": [
+    "bin",
+    "packages/htm-parser",
+    "packages/htm-lint",
+    "packages/htm-typecheck",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "check:fixtures": "node bin/htm-check.js --project test/fixtures/valid-preact/tsconfig.json"
+  },
+  "peerDependencies": {
+    "typescript": ">=5.5.0"
+  },
+  "peerDependenciesMeta": {
+    "typescript": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@preact/signals": "^2.0.0",
+    "htm": "^3.1.1",
+    "preact": "^10.25.0",
+    "typescript": "^7.1.2"
+  },
+  "engines": {
+    "node": ">=20.11.0"
+  },
+  "keywords": [
+    "htm",
+    "preact",
+    "typescript",
+    "typecheck",
+    "linter",
+    "html",
+    "tagged-templates",
+    "jsdoc"
+  ]
+}
