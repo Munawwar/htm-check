@@ -15,20 +15,20 @@ const DOCUMENT_SELECTOR = [
 const SUPPORTED_LANGUAGES = new Set(['javascript', 'typescript', 'javascriptreact', 'typescriptreact'])
 
 /**
- * Resolve the htm-lsp entrypoint:
- * 1. Bundled copy inside this extension (`./server/bin/htm-lsp.js` after `vscode:prepare`)
- * 2. Monorepo sibling (`../../bin/htm-lsp.js` during local dev)
- * 3. Workspace `node_modules/htm-check/bin/htm-lsp.js`
+ * Resolve the htm-check CLI entrypoint (launched with `lsp --stdio`):
+ * 1. Bundled copy inside this extension (`./server/bin/htm-check.js` after `vscode:prepare`)
+ * 2. Monorepo sibling (`../../bin/htm-check.js` during local dev)
+ * 3. Workspace `node_modules/htm-check/bin/htm-check.js`
  * @param {string} extensionPath
  * @param {string | undefined} workspaceRoot
  */
 function resolveServerPath(extensionPath, workspaceRoot) {
 	const candidates = [
-		path.join(extensionPath, 'server', 'bin', 'htm-lsp.js'),
-		path.resolve(extensionPath, '..', '..', 'bin', 'htm-lsp.js'),
+		path.join(extensionPath, 'server', 'bin', 'htm-check.js'),
+		path.resolve(extensionPath, '..', '..', 'bin', 'htm-check.js'),
 	]
 	if (workspaceRoot) {
-		candidates.push(path.join(workspaceRoot, 'node_modules', 'htm-check', 'bin', 'htm-lsp.js'))
+		candidates.push(path.join(workspaceRoot, 'node_modules', 'htm-check', 'bin', 'htm-check.js'))
 	}
 	for (const candidate of candidates) {
 		if (fs.existsSync(candidate)) return candidate
@@ -53,7 +53,7 @@ class StdioLspClient {
 	}
 
 	start() {
-		this.proc = spawn(process.execPath, [this.serverPath, '--stdio', ...this.args], {
+		this.proc = spawn(process.execPath, [this.serverPath, 'lsp', '--stdio', ...this.args], {
 			cwd: this.workspaceRoot || process.cwd(),
 			// Inside VS Code's Electron Extension Host, process.execPath is Electron — run it as Node!
 			env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },

@@ -7,10 +7,7 @@
   "license": "MIT",
   "repository": "github:Munawwar/htm-check",
   "bin": {
-    "htm-check": "./bin/htm-check.js",
-    "htm-lint": "./bin/htm-lint.js",
-    "htm-typecheck": "./bin/htm-typecheck.js",
-    "htm-lsp": "./bin/htm-lsp.js"
+    "htm-check": "./bin/htm-check.js"
   },
   "exports": {
     ".": "./packages/htm-typecheck/index.js",

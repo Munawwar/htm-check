@@ -22,7 +22,7 @@ export { resolveTypeScriptPackage } from './ts-adapter.js'
 
 /**
  * @typedef {{
- *   source: 'lint' | 'typecheck',
+ *   source: 'lint' | 'types',
  *   filePath: string | null,
  *   code: string,
  *   severity: 'error' | 'warning' | 'suggestion' | 'message',
@@ -153,7 +153,7 @@ export async function typecheckProject(options = {}) {
 		}
 
 		return {
-			source: 'typecheck',
+			source: 'types',
 			filePath,
 			code: `TS${d.code}`,
 			severity: d.category,
@@ -203,7 +203,7 @@ function toCheckLintDiagnostics(files, options) {
  * Run unified check: lint + typecheck (or either mode independently).
  *
  * @param {{
- *   mode?: 'all' | 'lint' | 'typecheck',
+ *   mode?: 'all' | 'lint' | 'types',
  *   cwd?: string,
  *   project?: string | null,
  *   targets?: string[],
@@ -214,7 +214,7 @@ function toCheckLintDiagnostics(files, options) {
  * }} [options]
  * @returns {Promise<{
  *   ok: boolean,
- *   mode: 'all' | 'lint' | 'typecheck',
+ *   mode: 'all' | 'lint' | 'types',
  *   engine: string | null,
  *   diagnostics: CheckDiagnostic[],
  * }>}
@@ -242,7 +242,7 @@ export async function checkProject(options = {}) {
 		lintDiagnostics = toCheckLintDiagnostics(files, options)
 	}
 
-	if (mode === 'typecheck' || mode === 'all') {
+	if (mode === 'types' || mode === 'all') {
 		const typeResult = await typecheckProject({
 			cwd,
 			project: options.project,

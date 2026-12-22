@@ -106,13 +106,13 @@ test('CLI lint subcommand runs standalone without Preact or TypeScript installed
 	}
 })
 
-test('CLI typecheck subcommand runs typecheck only', async () => {
+test('CLI types subcommand runs typecheck only', async () => {
 	const buf = createBufferIo({ cwd: invalidFixtureDir })
-	const code = await runCli(['typecheck', '--project', 'tsconfig.json', '--format', 'json'], buf.io)
+	const code = await runCli(['types', '--project', 'tsconfig.json', '--format', 'json'], buf.io)
 	assert.equal(code, 1)
 	const parsed = JSON.parse(buf.stdout())
-	assert.equal(parsed.mode, 'typecheck')
-	assert.ok(parsed.diagnostics.every(d => d.source === 'typecheck'))
+	assert.equal(parsed.mode, 'types')
+	assert.ok(parsed.diagnostics.every(d => d.source === 'types'))
 	assert.equal(parsed.errorCount, 11)
 })
 
@@ -120,28 +120,37 @@ test('CLI help and invalid options return expected exit codes', async () => {
 	const helpBuf = createBufferIo()
 	assert.equal(await runCli(['--help'], helpBuf.io), 0)
 	assert.ok(helpBuf.stdout().includes('htm-check lint'))
+	assert.ok(helpBuf.stdout().includes('htm-check types'))
+	assert.ok(helpBuf.stdout().includes('htm-check lsp'))
 
 	const badBuf = createBufferIo()
 	assert.equal(await runCli(['--not-a-flag'], badBuf.io), 2)
 	assert.ok(badBuf.stderr().includes('Unknown option'))
 })
 
-test('Executable bin scripts (htm-check, htm-lint, htm-typecheck) work via node', () => {
-	const out1 = execFileSync(process.execPath, [path.join(repoRoot, 'bin/htm-check.js'), '-p', 'tsconfig.json'], {
+test('Executable bin script `htm-check` supports default, all, lint, and types subcommands', () => {
+	const bin = path.join(repoRoot, 'bin/htm-check.js')
+	const outDefault = execFileSync(process.execPath, [bin, '-p', 'tsconfig.json'], {
 		cwd: validFixtureDir,
 		encoding: 'utf8',
 	})
-	assert.equal(out1, '')
+	assert.equal(outDefault, '')
 
-	const out2 = execFileSync(process.execPath, [path.join(repoRoot, 'bin/htm-lint.js'), 'src'], {
+	const outAll = execFileSync(process.execPath, [bin, 'all', '-p', 'tsconfig.json'], {
 		cwd: validFixtureDir,
 		encoding: 'utf8',
 	})
-	assert.equal(out2, '')
+	assert.equal(outAll, '')
 
-	const out3 = execFileSync(process.execPath, [path.join(repoRoot, 'bin/htm-typecheck.js'), '-p', 'tsconfig.json'], {
+	const outLint = execFileSync(process.execPath, [bin, 'lint', 'src'], {
 		cwd: validFixtureDir,
 		encoding: 'utf8',
 	})
-	assert.equal(out3, '')
+	assert.equal(outLint, '')
+
+	const outTypes = execFileSync(process.execPath, [bin, 'types', '-p', 'tsconfig.json'], {
+		cwd: validFixtureDir,
+		encoding: 'utf8',
+	})
+	assert.equal(outTypes, '')
 })

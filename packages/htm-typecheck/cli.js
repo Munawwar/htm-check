@@ -4,15 +4,13 @@ import { checkProject } from './index.js'
 const HELP_TEXT = `htm-check — HTML structural linter & zero-build TypeScript type-checker for htm + Preact
 
 Usage:
-  htm-check [options] [files...]            Run both HTML/htm linting and TypeScript type-checking
-  htm-check lint [options] [files...]       Run HTML/htm structural linter only (zero TS overhead)
-  htm-check typecheck [options] [files...]  Run TypeScript type-checking only
-  htm-check lsp [options]                   Start the htm-check Language Server (LSP over stdio)
+  htm-check [all] [options] [files...]    Run both HTML/htm linting and TypeScript type-checking (default)
+  htm-check lint [options] [files...]     Run HTML/htm structural linter only (zero TS overhead)
+  htm-check types [options] [files...]    Run TypeScript type-checking only
+  htm-check lsp [options]                 Start the Language Server (LSP over stdio)
 
 Options:
   -p, --project <path>        Path to tsconfig.json or jsconfig.json
-  --lint-only                 Run HTML/htm linting only
-  --typecheck-only            Run TypeScript type-checking only
   --tag <name>                Additional htm tag identifier (repeatable, default: html)
   --disable-rule <ruleId>     Disable a specific htm/* lint rule (repeatable)
   --format <text|json>        Output format (default: text)
@@ -20,14 +18,15 @@ Options:
   -h, --help                  Show this help message
 `
 
+const SUBCOMMANDS = new Set(['all', 'lint', 'types', 'lsp'])
+
 /**
  * Parse CLI arguments.
  * @param {string[]} argv
- * @param {'all' | 'lint' | 'typecheck'} defaultMode
  */
-export function parseCliArgs(argv, defaultMode = 'all') {
-	/** @type {'all' | 'lint' | 'typecheck' | 'lsp'} */
-	let mode = defaultMode
+export function parseCliArgs(argv) {
+	/** @type {'all' | 'lint' | 'types' | 'lsp'} */
+	let mode = 'all'
 	/** @type {string | null} */
 	let project = null
 	/** @type {'text' | 'json'} */
@@ -41,30 +40,15 @@ export function parseCliArgs(argv, defaultMode = 'all') {
 	let help = false
 
 	let i = 0
-	if (defaultMode === 'all' && argv[0] && !argv[0].startsWith('-')) {
-		if (argv[0] === 'lint') {
-			mode = 'lint'
-			i = 1
-		} else if (argv[0] === 'typecheck' || argv[0] === 'type-check') {
-			mode = 'typecheck'
-			i = 1
-		} else if (argv[0] === 'check') {
-			mode = 'all'
-			i = 1
-		} else if (argv[0] === 'lsp') {
-			mode = 'lsp'
-			i = 1
-		}
+	if (argv[0] && SUBCOMMANDS.has(argv[0])) {
+		mode = /** @type {'all' | 'lint' | 'types' | 'lsp'} */ (argv[0])
+		i = 1
 	}
 
 	for (; i < argv.length; i++) {
 		const arg = argv[i]
 		if (arg === '-h' || arg === '--help') {
 			help = true
-		} else if (arg === '--lint-only') {
-			mode = 'lint'
-		} else if (arg === '--typecheck-only' || arg === '--type-check-only') {
-			mode = 'typecheck'
 		} else if (arg === '-p' || arg === '--project') {
 			project = argv[++i] || null
 			if (!project) throw new Error(`Missing path after ${arg}`)
@@ -87,7 +71,7 @@ export function parseCliArgs(argv, defaultMode = 'all') {
 			if (!val) throw new Error('Missing rule ID after --disable-rule')
 			disabledRules.push(val)
 		} else if (arg === '--stdio') {
-			// Accepted for editor LSP launch conventions (e.g. `htm-check lsp --stdio`)
+			// Accepted for editor LSP launch conventions (`htm-check lsp --stdio`)
 		} else if (arg.startsWith('-')) {
 			throw new Error(`Unknown option: ${arg}`)
 		} else {
@@ -102,7 +86,6 @@ export function parseCliArgs(argv, defaultMode = 'all') {
  * Execute the CLI and return exit code (0 = clean, 1 = diagnostics found, 2 = fatal/usage error).
  * @param {string[]} argv
  * @param {{
- *   defaultMode?: 'all' | 'lint' | 'typecheck',
  *   cwd?: string,
  *   stdout?: { write(chunk: string): void },
  *   stderr?: { write(chunk: string): void },
@@ -117,7 +100,7 @@ export async function runCli(argv, io = {}) {
 
 	let parsed
 	try {
-		parsed = parseCliArgs(argv, io.defaultMode || 'all')
+		parsed = parseCliArgs(argv)
 	} catch (err) {
 		stderr.write(`htm-check: ${err.message}\n`)
 		return 2

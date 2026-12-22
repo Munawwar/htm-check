@@ -6,32 +6,34 @@ Designed for **plain `.js` (with JSDoc) and `.ts` files** with **no build step**
 
 ## Usage
 
-Run both HTML/`htm` linting and TypeScript type-checking in one command:
+Run both HTML/`htm` linting and TypeScript type-checking in one command (`all` is the default):
 
 ```bash
 npx htm-check
+npx htm-check all
 ```
 
-Or run either tool independently:
+Or run a specific mode independently:
 
 ```bash
 # HTML / htm structural linter only (instant, zero TypeScript dependency)
 npx htm-check lint
 
 # TypeScript type-checking only (replaces `tsc --noEmit`)
-npx htm-check typecheck
+npx htm-check types
+
 # Run the Language Server (LSP over stdio for VS Code, Neovim, Zed, Helix)
 npx htm-check lsp --stdio
 ```
 
-When installed as a devDependency (`npm i -D htm-check`), convenience binaries are also available:
+When installed as a devDependency (`npm i -D htm-check`):
 
 ```json
 {
   "scripts": {
     "check": "htm-check",
-    "lint:html": "htm-lint",
-    "typecheck": "htm-typecheck"
+    "lint:html": "htm-check lint",
+    "typecheck": "htm-check types"
   }
 }
 ```
@@ -39,15 +41,13 @@ When installed as a devDependency (`npm i -D htm-check`), convenience binaries a
 ### CLI Options
 
 ```text
-htm-check [options] [files...]            Run both HTML/htm linting and TypeScript type-checking
-htm-check lint [options] [files...]       Run HTML/htm structural linter only
-htm-check typecheck [options] [files...]  Run TypeScript type-checking only
-htm-check lsp [options]                   Start the htm-check Language Server (LSP over stdio)
+htm-check [all] [options] [files...]    Run both HTML/htm linting and TypeScript type-checking (default)
+htm-check lint [options] [files...]     Run HTML/htm structural linter only
+htm-check types [options] [files...]    Run TypeScript type-checking only
+htm-check lsp [options]                 Start the Language Server (LSP over stdio)
 
 Options:
   -p, --project <path>        Path to tsconfig.json or jsconfig.json
-  --lint-only                 Run HTML/htm linting only
-  --typecheck-only            Run TypeScript type-checking only
   --tag <name>                Additional htm tag identifier (repeatable, default: html)
   --disable-rule <ruleId>     Disable a specific htm/* lint rule (repeatable)
   --format <text|json>        Output format (default: text; json is ideal for CI & AI agents)
@@ -57,7 +57,7 @@ Options:
 
 ## IDE Support (TypeScript 7+ Compatible)
 
-Because TypeScript 7 (`tsgo` / `tsc --lsp`) removed legacy `tsserver` plugins, `htm-check` ships a **zero-dependency standalone LSP server** (`packages/htm-lsp`, launched via `htm-check lsp --stdio` or `htm-lsp`) that runs alongside your editor's TypeScript LSP across **TS 5, 6, and 7**:
+Because TypeScript 7 (`tsgo` / `tsc --lsp`) removed legacy `tsserver` plugins, `htm-check` ships a **zero-dependency standalone LSP server** (`packages/htm-lsp`, launched via `htm-check lsp --stdio`) that runs alongside your editor's TypeScript LSP across **TS 5, 6, and 7**:
 
 - **Live diagnostics:** Instant pure-JS HTML/`htm` lint squiggles + debounced template-scoped Preact type-check diagnostics (never duplicates outer JS/TS errors from `tsc --lsp`).
 - **Live autocompletion:** HTML/SVG/MathML tags, Preact intrinsic attributes (`Signalish<T>`), custom `<${Component}>` props (including while typing unclosed tags), and `...${{ }}` spread object keys.

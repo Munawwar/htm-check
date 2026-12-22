@@ -19,7 +19,7 @@ if (mode === 'prepare') {
 		path.join(serverOutDir, 'package.json'),
 		JSON.stringify({ name: 'htm-lsp-bundle', private: true, type: 'module' }, null, 2) + '\n',
 	)
-	fs.copyFileSync(path.join(repoRoot, 'bin', 'htm-lsp.js'), path.join(serverOutDir, 'bin', 'htm-lsp.js'))
+	fs.copyFileSync(path.join(repoRoot, 'bin', 'htm-check.js'), path.join(serverOutDir, 'bin', 'htm-check.js'))
 
 	for (const pkg of ['htm-parser', 'htm-lint', 'htm-typecheck', 'htm-lsp']) {
 		fs.cpSync(path.join(repoRoot, 'packages', pkg), path.join(serverOutDir, 'packages', pkg), {
