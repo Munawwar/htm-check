@@ -62,7 +62,7 @@ Because TypeScript 7 (`tsgo` / `tsc --lsp`) removed legacy `tsserver` plugins, `
 - **Live diagnostics:** Instant pure-JS HTML/`htm` lint squiggles + debounced template-scoped Preact type-check diagnostics (never duplicates outer JS/TS errors from `tsc --lsp`).
 - **Live autocompletion:** HTML/SVG/MathML tags, Preact intrinsic attributes (`Signalish<T>`), custom `<${Component}>` props (including while typing unclosed tags), and `...${{ }}` spread object keys.
 - **Hover tooltips:** Tag info (including `htm` void-element self-close reminders) and prop types.
-- **VS Code extension:** [`packages/htm-vscode`](packages/htm-vscode/README.md) bundles TextMate syntax highlighting for `html\`...\`` templates and launches `htm-lsp` automatically.
+- **VS Code extension:** Install the prebuilt [`packages/htm-vscode/htm-vscode.vsix`](packages/htm-vscode/htm-vscode.vsix) (`code --install-extension packages/htm-vscode/htm-vscode.vsix` or `npm run vscode:install`)—bundles TextMate syntax highlighting for `html\`...\`` templates and launches `htm-check lsp --stdio` automatically.
 - **Neovim / Zed / Helix:** Point any LSP client at `npx htm-check lsp --stdio` for JavaScript/TypeScript buffers.
 
 ## How It Works

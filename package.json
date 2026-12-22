@@ -28,7 +28,10 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "check:fixtures": "node bin/htm-check.js --project test/fixtures/valid-preact/tsconfig.json",
-    "vscode:prepare": "node packages/htm-vscode/scripts/package.mjs prepare"
+    "vscode:prepare": "node packages/htm-vscode/scripts/package.mjs prepare",
+    "vscode:package": "node packages/htm-vscode/scripts/package.mjs package",
+    "vscode:install": "node packages/htm-vscode/scripts/package.mjs install",
+    "vscode:dev": "node packages/htm-vscode/scripts/package.mjs dev"
   },
   "peerDependencies": {
     "typescript": ">=5.5.0"
