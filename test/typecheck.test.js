@@ -42,7 +42,7 @@ export const b = html\`<a /><b />\`
 
 test('TS 7.1: valid Preact + JSDoc + Signals + TS fixture passes with zero lint & typecheck errors', async () => {
 	const result = await checkProject({
-		mode: 'all',
+		mode: 'check',
 		cwd: validFixtureDir,
 		project: 'tsconfig.json',
 	})
@@ -88,7 +88,7 @@ test('TS 7.1: invalid Preact fixture reports all 11 type errors mapped to exact 
 
 test('TS 7.1: jsconfig.json project auto-enables checkJs and checks htm components', async () => {
 	const result = await checkProject({
-		mode: 'all',
+		mode: 'check',
 		cwd: jsconfigFixtureDir,
 	})
 	assert.equal(result.ok, false)
@@ -113,7 +113,7 @@ test('TS 5.x legacy adapter parity (runs same valid & invalid fixtures on TS 5.9
 	}
 
 	const validResult = await checkProject({
-		mode: 'all',
+		mode: 'check',
 		cwd: validFixtureDir,
 		project: 'tsconfig.json',
 		typescriptPath: legacyTs5Dir,

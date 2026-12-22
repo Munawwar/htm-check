@@ -1,6 +1,6 @@
 # htm-vscode
 
-VS Code extension for **`htm-check`** (Preact + `htm` tagged templates), compatible with **TypeScript 7+** (and TS 5/6) via a standalone LSP server (`htm-check lsp --stdio`) rather than legacy `tsserver` plugins.
+VS Code extension for **`htm-tools`** (Preact + `htm` tagged templates), compatible with **TypeScript 7+** (and TS 5/6) via a standalone LSP server (`htm-tools lsp --stdio`) rather than legacy `tsserver` plugins.
 
 ## Features
 

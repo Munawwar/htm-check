@@ -62,7 +62,7 @@ class ProjectTsSession {
 		this.configPath = opts.configPath
 		this.resolvedTs = opts.resolvedTs
 		this.tags = opts.tags
-		this.helperPath = path.join(this.projectDir, '__htm_check_helpers.d.ts')
+		this.helperPath = path.join(this.projectDir, '__htm_tools_helpers.d.ts')
 
 		/** @type {Map<string, { source: string, lowered: ReturnType<typeof lowerSource>, version: number }>} */
 		this.openDocs = new Map()

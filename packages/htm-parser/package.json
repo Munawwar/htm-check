@@ -1,5 +1,5 @@
 {
-  "name": "@htm-check/parser",
+  "name": "@htm-tools/parser",
   "version": "0.1.0",
   "private": true,
   "type": "module",

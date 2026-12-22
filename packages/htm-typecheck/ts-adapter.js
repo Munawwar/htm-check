@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 /**
- * Resolve the TypeScript package directory starting from `projectDir` (then falling back to htm-check).
+ * Resolve the TypeScript package directory starting from `projectDir` (then falling back to htm-tools).
  * @param {string} projectDir
  * @param {string} [explicitTsDir]
  * @returns {{ pkgDir: string, pkg: any, isTs7: boolean }}
@@ -53,7 +53,7 @@ export function resolveExportFile(pkgDir, pkg, subpath) {
 }
 
 /**
- * Normalize parsed compiler options for htm-check (always `noEmit: true`; enable `checkJs`
+ * Normalize parsed compiler options for htm-tools (always `noEmit: true`; enable `checkJs`
  * by default for `jsconfig.json` when not explicitly configured).
  * @param {any} options
  * @param {string | null} configPath

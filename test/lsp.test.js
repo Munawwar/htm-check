@@ -115,7 +115,7 @@ test('LSP (TS 7.1): diagnostics publish lint + template-scoped TS errors without
 			rootUri: filePathToUri(validFixtureDir),
 			capabilities: {},
 		})
-		assert.equal(initRes.serverInfo.name, 'htm-lsp')
+		assert.equal(initRes.serverInfo.name, 'htm-tools-lsp')
 		assert.equal(initRes.capabilities.hoverProvider, true)
 		harness.notify('initialized', {})
 
@@ -357,8 +357,8 @@ test('LSP degrades gracefully without Preact/TypeScript (instant HTML lint + sta
 	}
 })
 
-test('LSP works over real child-process stdio via `htm-check lsp --stdio`', async () => {
-	const proc = spawn(process.execPath, [path.join(repoRoot, 'bin/htm-check.js'), 'lsp', '--stdio'], {
+test('LSP works over real child-process stdio via `htm-tools lsp --stdio`', async () => {
+	const proc = spawn(process.execPath, [path.join(repoRoot, 'bin/htm-tools.js'), 'lsp', '--stdio'], {
 		cwd: validFixtureDir,
 		stdio: ['pipe', 'pipe', 'pipe'],
 	})
@@ -368,7 +368,7 @@ test('LSP works over real child-process stdio via `htm-check lsp --stdio`', asyn
 			rootUri: filePathToUri(validFixtureDir),
 			capabilities: {},
 		})
-		assert.equal(init.serverInfo.name, 'htm-lsp')
+		assert.equal(init.serverInfo.name, 'htm-tools-lsp')
 		client.notify('initialized', {})
 
 		const docPath = path.join(validFixtureDir, 'src/__lsp_proc_test.js')

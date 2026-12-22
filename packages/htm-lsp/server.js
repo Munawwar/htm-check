@@ -10,7 +10,7 @@ import {
 import { WorkspaceTsService } from './ts-service.js'
 
 /**
- * Create and start an htm-check LSP server over the given input/output streams.
+ * Create and start an htm-tools LSP server over the given input/output streams.
  *
  * @param {{
  *   input?: import('node:stream').Readable,
@@ -62,7 +62,7 @@ export function startLspServer(options = {}) {
 			range: offsetsToLspRange(text, d.start, d.end),
 			severity: d.severity === 'warning' ? 2 : 1,
 			code: d.code,
-			source: 'htm-check',
+			source: 'htm-tools',
 			message: d.message,
 		}
 	}
@@ -162,7 +162,7 @@ export function startLspServer(options = {}) {
 					hoverProvider: true,
 				},
 				serverInfo: {
-					name: 'htm-lsp',
+					name: 'htm-tools-lsp',
 					version: '0.1.0',
 				},
 			})

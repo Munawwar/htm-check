@@ -1,14 +1,14 @@
 {
   "name": "htm-vscode",
   "private": true,
-  "displayName": "htm-check (Preact + htm)",
+  "displayName": "htm-tools (Preact + htm)",
   "description": "Syntax highlighting, HTML validation linting, and TypeScript 7+ type-checking & autocomplete for htm tagged templates",
   "version": "0.1.0",
   "publisher": "munawwar",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Munawwar/htm-check.git"
+    "url": "https://github.com/Munawwar/htm-tools.git"
   },
   "keywords": [
     "htm",
@@ -34,14 +34,14 @@
   "main": "./extension.js",
   "contributes": {
     "configuration": {
-      "title": "htm-check",
+      "title": "htm-tools",
       "properties": {
-        "htmCheck.enable": {
+        "htmTools.enable": {
           "type": "boolean",
           "default": true,
-          "description": "Enable the htm-check Language Server (HTML linting, Preact type-checking, and autocompletion)."
+          "description": "Enable the htm-tools Language Server (HTML linting, Preact type-checking, and autocompletion)."
         },
-        "htmCheck.tags": {
+        "htmTools.tags": {
           "type": "array",
           "items": {
             "type": "string"
@@ -51,7 +51,7 @@
           ],
           "description": "Tagged template identifiers treated as htm templates."
         },
-        "htmCheck.disabledRules": {
+        "htmTools.disabledRules": {
           "type": "array",
           "items": {
             "type": "string"
@@ -71,7 +71,7 @@
           "source.tsx",
           "text.html.basic"
         ],
-        "scopeName": "inline.htm-check",
+        "scopeName": "inline.htm-tools",
         "path": "./syntaxes/htm.json",
         "embeddedLanguages": {
           "meta.embedded.block.html": "html",
@@ -88,7 +88,7 @@
           "source.tsx",
           "text.html.basic"
         ],
-        "scopeName": "inline.htm-check.string.injection",
+        "scopeName": "inline.htm-tools.string.injection",
         "path": "./syntaxes/htm-string-injection.json",
         "embeddedLanguages": {
           "meta.template.expression.ts": "typescript"
@@ -103,7 +103,7 @@
           "source.tsx",
           "text.html.basic"
         ],
-        "scopeName": "inline.htm-check.style.injection",
+        "scopeName": "inline.htm-tools.style.injection",
         "path": "./syntaxes/htm-style-injection.json",
         "embeddedLanguages": {
           "meta.template.expression.ts": "typescript"

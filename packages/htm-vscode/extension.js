@@ -15,20 +15,20 @@ const DOCUMENT_SELECTOR = [
 const SUPPORTED_LANGUAGES = new Set(['javascript', 'typescript', 'javascriptreact', 'typescriptreact'])
 
 /**
- * Resolve the htm-check CLI entrypoint (launched with `lsp --stdio`):
- * 1. Bundled copy inside this extension (`./server/bin/htm-check.js` after `vscode:prepare`)
- * 2. Monorepo sibling (`../../bin/htm-check.js` during local dev)
- * 3. Workspace `node_modules/htm-check/bin/htm-check.js`
+ * Resolve the htm-tools CLI entrypoint (launched with `lsp --stdio`):
+ * 1. Bundled copy inside this extension (`./server/bin/htm-tools.js` after `vscode:prepare`)
+ * 2. Monorepo sibling (`../../bin/htm-tools.js` during local dev)
+ * 3. Workspace `node_modules/htm-tools/bin/htm-tools.js`
  * @param {string} extensionPath
  * @param {string | undefined} workspaceRoot
  */
 function resolveServerPath(extensionPath, workspaceRoot) {
 	const candidates = [
-		path.join(extensionPath, 'server', 'bin', 'htm-check.js'),
-		path.resolve(extensionPath, '..', '..', 'bin', 'htm-check.js'),
+		path.join(extensionPath, 'server', 'bin', 'htm-tools.js'),
+		path.resolve(extensionPath, '..', '..', 'bin', 'htm-tools.js'),
 	]
 	if (workspaceRoot) {
-		candidates.push(path.join(workspaceRoot, 'node_modules', 'htm-check', 'bin', 'htm-check.js'))
+		candidates.push(path.join(workspaceRoot, 'node_modules', 'htm-tools', 'bin', 'htm-tools.js'))
 	}
 	for (const candidate of candidates) {
 		if (fs.existsSync(candidate)) return candidate
@@ -74,7 +74,7 @@ class StdioLspClient {
 		}
 
 		this.proc.on('error', err => rejectAllPending(err))
-		this.proc.on('exit', () => rejectAllPending(new Error('htm-lsp exited unexpectedly')))
+		this.proc.on('exit', () => rejectAllPending(new Error('htm-tools lsp exited unexpectedly')))
 
 		this.readyPromise = this.request('initialize', {
 			processId: process.pid,
@@ -160,7 +160,7 @@ class StdioLspClient {
 						? vscode.DiagnosticSeverity.Information
 						: vscode.DiagnosticSeverity.Error
 			const diag = new vscode.Diagnostic(range, d.message, severity)
-			diag.source = d.source || 'htm-check'
+			diag.source = d.source || 'htm-tools'
 			if (d.code !== undefined) diag.code = d.code
 			return diag
 		})
@@ -190,7 +190,7 @@ let activeClient = null
  * @param {vscode.ExtensionContext} context
  */
 async function activate(context) {
-	const config = vscode.workspace.getConfiguration('htmCheck')
+	const config = vscode.workspace.getConfiguration('htmTools')
 	if (!config.get('enable', true)) return
 
 	const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
@@ -205,7 +205,7 @@ async function activate(context) {
 		if (rule) extraArgs.push('--disable-rule', rule)
 	}
 
-	const diagnosticCollection = vscode.languages.createDiagnosticCollection('htm-check')
+	const diagnosticCollection = vscode.languages.createDiagnosticCollection('htm-tools')
 	context.subscriptions.push(diagnosticCollection)
 
 	const client = new StdioLspClient(serverPath, extraArgs, workspaceRoot, diagnosticCollection)

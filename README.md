@@ -1,39 +1,39 @@
-# htm-check
+# htm-tools
 
-HTML structural linter and zero-build TypeScript type-checker for [`htm`](https://github.com/developit/htm) + [Preact](https://preactjs.com/).
+HTML structural linter, zero-build TypeScript type-checker, and LSP server for [`htm`](https://github.com/developit/htm) + [Preact](https://preactjs.com/).
 
-Designed for **plain `.js` (with JSDoc) and `.ts` files** with **no build step**, **no generated files on disk**, and full support for **TypeScript 7.1+** (`typescript/sync` + `typescript/fs`) as well as **TypeScript 5/6**.
+Designed for **plain `.js` (with JSDoc) and `.ts` files** with **no build step**, **no generated files on disk**, and full support for **TypeScript 7.1+** (`typescript/sync`, `typescript/async`, `typescript/fs`) as well as **TypeScript 5/6**.
 
 ## Usage
 
-Run both HTML/`htm` linting and TypeScript type-checking in one command (`all` is the default):
+Run both HTML/`htm` linting and TypeScript type-checking in one command (`check` is the default):
 
 ```bash
-npx htm-check
-npx htm-check all
+npx htm-tools
+npx htm-tools check
 ```
 
-Or run a specific mode independently:
+Or run a specific tool independently:
 
 ```bash
 # HTML / htm structural linter only (instant, zero TypeScript dependency)
-npx htm-check lint
+npx htm-tools lint
 
 # TypeScript type-checking only (replaces `tsc --noEmit`)
-npx htm-check types
+npx htm-tools types
 
-# Run the Language Server (LSP over stdio for VS Code, Neovim, Zed, Helix)
-npx htm-check lsp --stdio
+# Language Server (LSP over stdio for VS Code, Neovim, Zed, Helix)
+npx htm-tools lsp --stdio
 ```
 
-When installed as a devDependency (`npm i -D htm-check`):
+When installed as a devDependency (`npm i -D htm-tools`):
 
 ```json
 {
   "scripts": {
-    "check": "htm-check",
-    "lint:html": "htm-check lint",
-    "typecheck": "htm-check types"
+    "check": "htm-tools check",
+    "lint:html": "htm-tools lint",
+    "typecheck": "htm-tools types"
   }
 }
 ```
@@ -41,29 +41,29 @@ When installed as a devDependency (`npm i -D htm-check`):
 ### CLI Options
 
 ```text
-htm-check [all] [options] [files...]    Run both HTML/htm linting and TypeScript type-checking (default)
-htm-check lint [options] [files...]     Run HTML/htm structural linter only
-htm-check types [options] [files...]    Run TypeScript type-checking only
-htm-check lsp [options]                 Start the Language Server (LSP over stdio)
+htm-tools [check] [options] [files...]  Run both HTML/htm linting and TypeScript type-checking (default)
+htm-tools lint [options] [files...]     Run HTML/htm structural linter only
+htm-tools types [options] [files...]    Run TypeScript type-checking only
+htm-tools lsp [options]                 Start the Language Server (LSP over stdio)
 
 Options:
   -p, --project <path>        Path to tsconfig.json or jsconfig.json
   --tag <name>                Additional htm tag identifier (repeatable, default: html)
   --disable-rule <ruleId>     Disable a specific htm/* lint rule (repeatable)
   --format <text|json>        Output format (default: text; json is ideal for CI & AI agents)
-  --stdio                     LSP transport flag (default for `htm-check lsp`)
+  --stdio                     LSP transport flag (default for `htm-tools lsp`)
   -h, --help                  Show help
 ```
 
 ## IDE Support (TypeScript 7+ Compatible)
 
-Because TypeScript 7 (`tsgo` / `tsc --lsp`) removed legacy `tsserver` plugins, `htm-check` ships a **zero-dependency standalone LSP server** (`packages/htm-lsp`, launched via `htm-check lsp --stdio`) that runs alongside your editor's TypeScript LSP across **TS 5, 6, and 7**:
+Because TypeScript 7 (`tsgo` / `tsc --lsp`) removed legacy `tsserver` plugins, `htm-tools` ships a **zero-dependency standalone LSP server** (`packages/htm-lsp`, launched via `htm-tools lsp --stdio`) that runs alongside your editor's TypeScript LSP across **TS 5, 6, and 7**:
 
 - **Live diagnostics:** Instant pure-JS HTML/`htm` lint squiggles + debounced template-scoped Preact type-check diagnostics (never duplicates outer JS/TS errors from `tsc --lsp`).
 - **Live autocompletion:** HTML/SVG/MathML tags, Preact intrinsic attributes (`Signalish<T>`), custom `<${Component}>` props (including while typing unclosed tags), and `...${{ }}` spread object keys.
 - **Hover tooltips:** Tag info (including `htm` void-element self-close reminders) and prop types.
-- **VS Code extension:** Install the prebuilt [`packages/htm-vscode/htm-vscode.vsix`](packages/htm-vscode/htm-vscode.vsix) (`code --install-extension packages/htm-vscode/htm-vscode.vsix` or `npm run vscode:install`)—bundles TextMate syntax highlighting for `html\`...\`` templates and launches `htm-check lsp --stdio` automatically.
-- **Neovim / Zed / Helix:** Point any LSP client at `npx htm-check lsp --stdio` for JavaScript/TypeScript buffers.
+- **VS Code extension:** Install the prebuilt [`packages/htm-vscode/htm-vscode.vsix`](packages/htm-vscode/htm-vscode.vsix) (`code --install-extension packages/htm-vscode/htm-vscode.vsix` or `npm run vscode:install`)—bundles TextMate syntax highlighting for `html\`...\`` templates and launches `htm-tools lsp --stdio` automatically.
+- **Neovim / Zed / Helix:** Point any LSP client at `npx htm-tools lsp --stdio` for JavaScript/TypeScript buffers.
 
 ## How It Works
 
@@ -120,6 +120,6 @@ Because TypeScript 7 (`tsgo` / `tsc --lsp`) removed legacy `tsserver` plugins, `
 
 ## Known Upstream `htm` Typing Quirks
 
-`htm-check` intentionally does not monkey-patch `node_modules/htm`:
+`htm-tools` intentionally does not monkey-patch `node_modules/htm`:
 - Import `render` from `'preact'` and hooks from `'preact/hooks'` (upstream `htm/preact/index.d.ts` narrows `render` to `VNode` + `HTMLElement` and falsely re-exports `preact/hooks`).
 - If using `htm.bind(h)` directly, prefer `import { html } from 'htm/preact'` or `"moduleResolution": "Bundler"` (upstream `htm@3.1.1` has a CJS/ESM dual-package `.d.ts` mismatch under `NodeNext`).

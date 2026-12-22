@@ -39,7 +39,7 @@ function prepareServerBundle() {
 		path.join(serverOutDir, 'package.json'),
 		`${JSON.stringify({ name: 'htm-lsp-bundle', private: true, type: 'module' }, null, 2)}\n`,
 	)
-	fs.copyFileSync(path.join(repoRoot, 'bin', 'htm-check.js'), path.join(serverOutDir, 'bin', 'htm-check.js'))
+	fs.copyFileSync(path.join(repoRoot, 'bin', 'htm-tools.js'), path.join(serverOutDir, 'bin', 'htm-tools.js'))
 
 	for (const pkg of ['htm-parser', 'htm-lint', 'htm-typecheck', 'htm-lsp']) {
 		fs.cpSync(path.join(repoRoot, 'packages', pkg), path.join(serverOutDir, 'packages', pkg), {
@@ -57,7 +57,7 @@ if (mode === 'clean') {
 if (mode === 'prepare' || mode === 'package' || mode === 'install') {
 	prepareServerBundle()
 	if (mode === 'prepare') {
-		console.log(`Prepared bundled htm-check LSP server at ${serverOutDir}`)
+		console.log(`Prepared bundled htm-tools LSP server at ${serverOutDir}`)
 	}
 }
 

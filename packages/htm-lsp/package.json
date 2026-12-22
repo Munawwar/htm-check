@@ -1,5 +1,5 @@
 {
-  "name": "@htm-check/lsp",
+  "name": "@htm-tools/lsp",
   "version": "0.1.0",
   "private": true,
   "type": "module",

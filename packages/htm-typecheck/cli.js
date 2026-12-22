@@ -1,32 +1,32 @@
 import path from 'node:path'
 import { checkProject } from './index.js'
 
-const HELP_TEXT = `htm-check — HTML structural linter & zero-build TypeScript type-checker for htm + Preact
+const HELP_TEXT = `htm-tools — HTML structural linter, zero-build TypeScript type-checker & LSP for htm + Preact
 
 Usage:
-  htm-check [all] [options] [files...]    Run both HTML/htm linting and TypeScript type-checking (default)
-  htm-check lint [options] [files...]     Run HTML/htm structural linter only (zero TS overhead)
-  htm-check types [options] [files...]    Run TypeScript type-checking only
-  htm-check lsp [options]                 Start the Language Server (LSP over stdio)
+  htm-tools [check] [options] [files...]  Run both HTML/htm linting and TypeScript type-checking (default)
+  htm-tools lint [options] [files...]     Run HTML/htm structural linter only (zero TS overhead)
+  htm-tools types [options] [files...]    Run TypeScript type-checking only
+  htm-tools lsp [options]                 Start the Language Server (LSP over stdio)
 
 Options:
   -p, --project <path>        Path to tsconfig.json or jsconfig.json
   --tag <name>                Additional htm tag identifier (repeatable, default: html)
   --disable-rule <ruleId>     Disable a specific htm/* lint rule (repeatable)
   --format <text|json>        Output format (default: text)
-  --stdio                     LSP transport flag (default for \`htm-check lsp\`)
+  --stdio                     LSP transport flag (default for \`htm-tools lsp\`)
   -h, --help                  Show this help message
 `
 
-const SUBCOMMANDS = new Set(['all', 'lint', 'types', 'lsp'])
+const SUBCOMMANDS = new Set(['check', 'lint', 'types', 'lsp'])
 
 /**
  * Parse CLI arguments.
  * @param {string[]} argv
  */
 export function parseCliArgs(argv) {
-	/** @type {'all' | 'lint' | 'types' | 'lsp'} */
-	let mode = 'all'
+	/** @type {'check' | 'lint' | 'types' | 'lsp'} */
+	let mode = 'check'
 	/** @type {string | null} */
 	let project = null
 	/** @type {'text' | 'json'} */
@@ -41,7 +41,7 @@ export function parseCliArgs(argv) {
 
 	let i = 0
 	if (argv[0] && SUBCOMMANDS.has(argv[0])) {
-		mode = /** @type {'all' | 'lint' | 'types' | 'lsp'} */ (argv[0])
+		mode = /** @type {'check' | 'lint' | 'types' | 'lsp'} */ (argv[0])
 		i = 1
 	}
 
@@ -71,7 +71,7 @@ export function parseCliArgs(argv) {
 			if (!val) throw new Error('Missing rule ID after --disable-rule')
 			disabledRules.push(val)
 		} else if (arg === '--stdio') {
-			// Accepted for editor LSP launch conventions (`htm-check lsp --stdio`)
+			// Accepted for editor LSP launch conventions (`htm-tools lsp --stdio`)
 		} else if (arg.startsWith('-')) {
 			throw new Error(`Unknown option: ${arg}`)
 		} else {
@@ -102,7 +102,7 @@ export async function runCli(argv, io = {}) {
 	try {
 		parsed = parseCliArgs(argv)
 	} catch (err) {
-		stderr.write(`htm-check: ${err.message}\n`)
+		stderr.write(`htm-tools: ${err.message}\n`)
 		return 2
 	}
 
@@ -151,13 +151,13 @@ export async function runCli(argv, io = {}) {
 			}
 			const count = result.diagnostics.length
 			if (count > 0) {
-				stdout.write(`\nhtm-check found ${count} issue${count === 1 ? '' : 's'}.\n`)
+				stdout.write(`\nhtm-tools found ${count} issue${count === 1 ? '' : 's'}.\n`)
 			}
 		}
 
 		return result.ok ? 0 : 1
 	} catch (err) {
-		stderr.write(`htm-check: ${err.message}\n`)
+		stderr.write(`htm-tools: ${err.message}\n`)
 		return 2
 	}
 }

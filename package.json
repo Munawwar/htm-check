@@ -1,16 +1,16 @@
 {
-  "name": "htm-check",
+  "name": "htm-tools",
   "version": "0.1.0",
-  "description": "HTML structural linter and zero-build TypeScript type-checker for htm + Preact tagged templates",
+  "description": "HTML structural linter, zero-build TypeScript type-checker, and LSP for htm + Preact tagged templates",
   "type": "module",
   "author": "Munawwar",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Munawwar/htm-check.git"
+    "url": "git+https://github.com/Munawwar/htm-tools.git"
   },
   "bin": {
-    "htm-check": "bin/htm-check.js"
+    "htm-tools": "bin/htm-tools.js"
   },
   "exports": {
     ".": "./packages/htm-typecheck/index.js",
@@ -30,7 +30,7 @@
   ],
   "scripts": {
     "test": "node --test test/*.test.js",
-    "check:fixtures": "node bin/htm-check.js --project test/fixtures/valid-preact/tsconfig.json",
+    "check:fixtures": "node bin/htm-tools.js check --project test/fixtures/valid-preact/tsconfig.json",
     "vscode:prepare": "node packages/htm-vscode/scripts/package.mjs prepare",
     "vscode:package": "node packages/htm-vscode/scripts/package.mjs package",
     "vscode:install": "node packages/htm-vscode/scripts/package.mjs install",

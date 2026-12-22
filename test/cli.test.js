@@ -35,7 +35,7 @@ test('CLI default mode runs both lint + typecheck and exits 0 on valid project',
 })
 
 test('CLI default mode runs both lint + typecheck and deduplicates overlapping errors', async () => {
-	const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'htm-check-cli-'))
+	const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'htm-tools-cli-'))
 	try {
 		// Symlink node_modules from repoRoot so preact resolves
 		fs.symlinkSync(path.join(repoRoot, 'node_modules'), path.join(tmpDir, 'node_modules'))
@@ -72,7 +72,7 @@ export const c = html\`<\${Counter} count=\${'bad'} />\`
 		assert.equal(code, 1)
 		const parsed = JSON.parse(buf.stdout())
 		assert.equal(parsed.ok, false)
-		assert.equal(parsed.mode, 'all')
+		assert.equal(parsed.mode, 'check')
 		const codes = parsed.diagnostics.map(d => d.code)
 		assert.ok(codes.includes('htm/uninterpolated-component'))
 		assert.ok(codes.includes('htm/void-element-not-self-closed'))
@@ -85,7 +85,7 @@ export const c = html\`<\${Counter} count=\${'bad'} />\`
 })
 
 test('CLI lint subcommand runs standalone without Preact or TypeScript installed', async () => {
-	const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'htm-check-lint-only-'))
+	const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'htm-tools-lint-only-'))
 	try {
 		fs.writeFileSync(
 			path.join(tmpDir, 'page.js'),
@@ -95,7 +95,7 @@ test('CLI lint subcommand runs standalone without Preact or TypeScript installed
 		const code = await runCli(['lint', 'page.js'], buf.io)
 		assert.equal(code, 1)
 		assert.ok(buf.stdout().includes('htm/implicit-tbody'))
-		assert.ok(buf.stdout().includes('htm-check found 1 issue.'))
+		assert.ok(buf.stdout().includes('htm-tools found 1 issue.'))
 
 		// Same file with --disable-rule passes
 		const buf2 = createBufferIo({ cwd: tmpDir })
@@ -119,28 +119,28 @@ test('CLI types subcommand runs typecheck only', async () => {
 test('CLI help and invalid options return expected exit codes', async () => {
 	const helpBuf = createBufferIo()
 	assert.equal(await runCli(['--help'], helpBuf.io), 0)
-	assert.ok(helpBuf.stdout().includes('htm-check lint'))
-	assert.ok(helpBuf.stdout().includes('htm-check types'))
-	assert.ok(helpBuf.stdout().includes('htm-check lsp'))
+	assert.ok(helpBuf.stdout().includes('htm-tools lint'))
+	assert.ok(helpBuf.stdout().includes('htm-tools types'))
+	assert.ok(helpBuf.stdout().includes('htm-tools lsp'))
 
 	const badBuf = createBufferIo()
 	assert.equal(await runCli(['--not-a-flag'], badBuf.io), 2)
 	assert.ok(badBuf.stderr().includes('Unknown option'))
 })
 
-test('Executable bin script `htm-check` supports default, all, lint, and types subcommands', () => {
-	const bin = path.join(repoRoot, 'bin/htm-check.js')
+test('Executable bin script `htm-tools` supports default, check, lint, and types subcommands', () => {
+	const bin = path.join(repoRoot, 'bin/htm-tools.js')
 	const outDefault = execFileSync(process.execPath, [bin, '-p', 'tsconfig.json'], {
 		cwd: validFixtureDir,
 		encoding: 'utf8',
 	})
 	assert.equal(outDefault, '')
 
-	const outAll = execFileSync(process.execPath, [bin, 'all', '-p', 'tsconfig.json'], {
+	const outCheck = execFileSync(process.execPath, [bin, 'check', '-p', 'tsconfig.json'], {
 		cwd: validFixtureDir,
 		encoding: 'utf8',
 	})
-	assert.equal(outAll, '')
+	assert.equal(outCheck, '')
 
 	const outLint = execFileSync(process.execPath, [bin, 'lint', 'src'], {
 		cwd: validFixtureDir,

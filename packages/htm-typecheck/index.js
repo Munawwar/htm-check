@@ -83,7 +83,7 @@ export async function typecheckProject(options = {}) {
 
 	if (!canResolvePreact(projectDir)) {
 		throw new Error(
-			`Cannot resolve "preact" types from ${projectDir}. Install "preact" so htm-check can validate Preact JSX elements and components.`,
+			`Cannot resolve "preact" types from ${projectDir}. Install "preact" so htm-tools can validate Preact JSX elements and components.`,
 		)
 	}
 
@@ -95,7 +95,7 @@ export async function typecheckProject(options = {}) {
 				? []
 				: collectLintFiles(['.'], projectDir)
 
-	const helperPath = path.join(projectDir, '__htm_check_helpers.d.ts')
+	const helperPath = path.join(projectDir, '__htm_tools_helpers.d.ts')
 	/** @type {Map<string, { source: string, lowered: ReturnType<typeof lowerSource> }>} */
 	const loweredByFile = new Map()
 
@@ -203,7 +203,7 @@ function toCheckLintDiagnostics(files, options) {
  * Run unified check: lint + typecheck (or either mode independently).
  *
  * @param {{
- *   mode?: 'all' | 'lint' | 'types',
+ *   mode?: 'check' | 'lint' | 'types',
  *   cwd?: string,
  *   project?: string | null,
  *   targets?: string[],
@@ -214,13 +214,13 @@ function toCheckLintDiagnostics(files, options) {
  * }} [options]
  * @returns {Promise<{
  *   ok: boolean,
- *   mode: 'all' | 'lint' | 'types',
+ *   mode: 'check' | 'lint' | 'types',
  *   engine: string | null,
  *   diagnostics: CheckDiagnostic[],
  * }>}
  */
 export async function checkProject(options = {}) {
-	const mode = options.mode || 'all'
+	const mode = options.mode || 'check'
 	const cwd = path.resolve(options.cwd || process.cwd())
 	const targets = options.targets || []
 
@@ -242,7 +242,7 @@ export async function checkProject(options = {}) {
 		lintDiagnostics = toCheckLintDiagnostics(files, options)
 	}
 
-	if (mode === 'types' || mode === 'all') {
+	if (mode === 'types' || mode === 'check') {
 		const typeResult = await typecheckProject({
 			cwd,
 			project: options.project,
@@ -254,13 +254,13 @@ export async function checkProject(options = {}) {
 		engine = typeResult.engine
 		typeDiagnostics = typeResult.diagnostics
 
-		if (mode === 'all') {
+		if (mode === 'check') {
 			lintDiagnostics = toCheckLintDiagnostics(typeResult.files, options)
 		}
 	}
 
 	const filteredTypeDiagnostics =
-		mode === 'all' ? deduplicateOverlappingTypeErrors(lintDiagnostics, typeDiagnostics) : typeDiagnostics
+		mode === 'check' ? deduplicateOverlappingTypeErrors(lintDiagnostics, typeDiagnostics) : typeDiagnostics
 
 	const diagnostics = [...lintDiagnostics, ...filteredTypeDiagnostics].sort(compareDiagnostics)
 
