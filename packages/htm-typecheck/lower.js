@@ -1,23 +1,16 @@
+import path from 'node:path'
 import { extractTemplates, parseHtmTemplate } from '../htm-parser/index.js'
 import { KNOWN_HTML_TAGS } from '../htm-lint/rules.js'
 
-/**
- * Ambient virtual helper declaration injected in memory for Preact JSX + Component checking.
- * Uses single-signature conditional types (no overloads) so TypeScript emits crisp,
- * single-line errors (TS2322 / TS2353 / TS2345) rather than noisy multi-overload TS2769 messages.
- */
-export const PREACT_HELPER_DTS = `
-import type { JSX, ComponentType, Attributes, ComponentChildren, VNode } from "preact";
+const DATA_ATTR_MEMBER =
+	'[key: `data-${string}`]: JSX.Signalish<string | number | boolean | null | undefined>;'
 
-type __HtmDataAttrs = {
-	[key: \`data-\${string}\`]: JSX.Signalish<string | number | boolean | null | undefined>;
-};
-
+const HELPER_BODY_DTS = `
 type __HtmElProps<K extends string> =
 	K extends keyof JSX.IntrinsicElements
-		? (JSX.IntrinsicElements[K] & __HtmDataAttrs) | null
+		? JSX.IntrinsicElements[K] | null
 		: K extends \`\${string}-\${string}\`
-			? (JSX.HTMLAttributes<HTMLElement> & __HtmDataAttrs & Record<string, any>) | null
+			? (JSX.HTMLAttributes<HTMLElement> & Record<string, any>) | null
 			: never;
 
 type __HtmCompProps<P> =
@@ -34,21 +27,63 @@ declare global {
 		...children: ComponentChildren[]
 	): VNode<any>;
 
-	function __htmComp<T extends keyof JSX.IntrinsicElements | ComponentType<any>>(
+	function __htmComp<T extends ComponentType<any> | keyof JSX.IntrinsicElements>(
 		tag: T,
-		props: T extends keyof JSX.IntrinsicElements
-			? (JSX.IntrinsicElements[T] & __HtmDataAttrs) | null
-			: T extends new (props: infer P, ...args: any[]) => any
+		props: T extends new (props: infer P, ...args: any[]) => any
+			? __HtmCompProps<P>
+			: T extends ComponentType<infer P>
 				? __HtmCompProps<P>
-				: T extends ComponentType<infer P>
-					? __HtmCompProps<P>
+				: T extends keyof JSX.IntrinsicElements
+					? JSX.IntrinsicElements[T] | null
 					: never,
 		...children: ComponentChildren[]
 	): VNode<any>;
 }
 
 export {};
-`.trimStart()
+`
+
+/**
+ * Build the ambient virtual helper declaration injected in memory for Preact JSX + Component checking.
+ * Augments Preact's HTMLAttributes / SVGAttributes interfaces directly instead of intersecting
+ * `& __HtmDataAttrs` on every element call, avoiding TypeScript's costly intersection-merging path.
+ *
+ * @param {string} projectDir
+ * @param {{ pkgDir: string, major: number }} preactInfo
+ * @returns {string}
+ */
+export function buildPreactHelperDts(projectDir, preactInfo) {
+	let augmentation
+	if (preactInfo.major >= 11) {
+		augmentation = `
+declare module "preact" {
+	interface HTMLAttributes<RefType extends EventTarget = EventTarget> {
+		${DATA_ATTR_MEMBER}
+	}
+	interface SVGAttributes<Target extends EventTarget = SVGElement> {
+		${DATA_ATTR_MEMBER}
+	}
+}
+`
+	} else {
+		const rel = path.relative(projectDir, path.join(preactInfo.pkgDir, 'src/jsx.js')).replace(/\\/g, '/')
+		const jsxSpec = rel.startsWith('.') ? rel : `./${rel}`
+		augmentation = `
+declare module ${JSON.stringify(jsxSpec)} {
+	namespace JSXInternal {
+		interface HTMLAttributes<RefType extends EventTarget = EventTarget> {
+			${DATA_ATTR_MEMBER}
+		}
+		interface SVGAttributes<Target extends EventTarget = SVGElement> {
+			${DATA_ATTR_MEMBER}
+		}
+	}
+}
+`
+	}
+
+	return `import type { JSX, ComponentType, Attributes, ComponentChildren, VNode } from "preact";\n${augmentation}${HELPER_BODY_DTS}`
+}
 
 /**
  * @typedef {{ genStart: number, genEnd: number, origStart: number, origEnd: number, exact: boolean }} SpanSegment
@@ -189,10 +224,12 @@ function escapeTemplateLiteralText(value) {
 export function lowerSource(source, options = {}) {
 	const allTemplates = extractTemplates(source, options)
 	if (!allTemplates.length) {
-		return { code: source, changed: false, segments: [], templateRanges: [] }
+		return { code: source, changed: false, segments: [], templateRanges: [], parsedTemplates: [] }
 	}
 
 	const builder = new SourceBuilder()
+	/** @type {Map<import('../htm-parser/extract.js').TemplateMatch, ReturnType<typeof parseHtmTemplate>>} */
+	const parsedByTpl = new Map()
 
 	/**
 	 * Return direct child templates contained strictly within [rangeStart, rangeEnd],
@@ -237,7 +274,9 @@ export function lowerSource(source, options = {}) {
 	 * @param {import('../htm-parser/extract.js').TemplateMatch} tpl
 	 */
 	function emitTemplate(tpl) {
-		const { children } = parseHtmTemplate(tpl.quasis, tpl.expressions)
+		const parsed = parseHtmTemplate(tpl.quasis, tpl.expressions)
+		parsedByTpl.set(tpl, parsed)
+		const { children } = parsed
 		const meaningfulRoots = filterMeaningfulChildren(children)
 
 		builder.appendSynthetic('(void ', tpl.tagStart, tpl.tagEnd)
@@ -444,6 +483,7 @@ export function lowerSource(source, options = {}) {
 		changed: true,
 		segments: builder.segments,
 		templateRanges: allTemplates.map(t => ({ start: t.start, end: t.end })),
+		parsedTemplates: allTemplates.map(t => parsedByTpl.get(t) || parseHtmTemplate(t.quasis, t.expressions)),
 	}
 }
 

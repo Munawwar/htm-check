@@ -163,7 +163,7 @@ export function startLspServer(options = {}) {
 				},
 				serverInfo: {
 					name: 'htm-tools-lsp',
-					version: '0.1.0',
+					version: '0.1.1',
 				},
 			})
 			return

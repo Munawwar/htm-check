@@ -96,12 +96,20 @@ function hasMeaningfulChildren(el) {
  *
  * @param {string} source
  * @param {string} [filePath='<memory>']
- * @param {{ tags?: string[], strictTags?: boolean, disabledRules?: string[] }} [options]
+ * @param {{
+ *   tags?: string[],
+ *   strictTags?: boolean,
+ *   disabledRules?: string[],
+ *   parsedTemplates?: ReturnType<typeof parseHtmTemplate>[],
+ * }} [options]
  * @returns {LintDiagnostic[]}
  */
 export function lintSource(source, filePath = '<memory>', options = {}) {
 	const disabled = new Set(options.disabledRules || [])
-	const templates = extractTemplates(source, options)
+	const parsedList =
+		options.parsedTemplates !== undefined
+			? options.parsedTemplates
+			: extractTemplates(source, options).map(tpl => parseHtmTemplate(tpl.quasis, tpl.expressions))
 	/** @type {LintDiagnostic[]} */
 	const diagnostics = []
 
@@ -123,8 +131,7 @@ export function lintSource(source, filePath = '<memory>', options = {}) {
 		})
 	}
 
-	for (const tpl of templates) {
-		const { children, anomalies } = parseHtmTemplate(tpl.quasis, tpl.expressions)
+	for (const { children, anomalies } of parsedList) {
 
 		// 1. Report parser-detected anomalies (htm syntax + JSX-in-HTM + tag balance)
 		for (const anomaly of anomalies) {

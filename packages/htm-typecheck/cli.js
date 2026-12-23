@@ -1,5 +1,5 @@
+import fs from 'node:fs'
 import path from 'node:path'
-import { checkProject } from './index.js'
 
 const HELP_TEXT = `htm-tools — HTML structural linter, zero-build TypeScript type-checker & LSP for htm + Preact
 
@@ -122,15 +122,51 @@ export async function runCli(argv, io = {}) {
 	}
 
 	try {
-		const result = await checkProject({
-			mode: parsed.mode,
-			cwd,
-			project: parsed.project,
-			targets: parsed.targets,
-			tags: parsed.tags.length ? ['html', ...parsed.tags] : undefined,
-			disabledRules: parsed.disabledRules,
-			typescriptPath: io.typescriptPath,
-		})
+		let result
+		if (parsed.mode === 'lint') {
+			// Pure-JS fast path: avoid loading TypeScript/typecheck modules in lint-only mode
+			const { collectLintFiles, lintFiles } = await import('../htm-lint/index.js')
+			let lintTargets = parsed.targets
+			let lintCwd = cwd
+			if (parsed.targets.length === 0 && parsed.project) {
+				const resolved = path.resolve(cwd, parsed.project)
+				if (!fs.existsSync(resolved)) throw new Error(`Project config not found: ${resolved}`)
+				lintCwd = fs.statSync(resolved).isDirectory() ? resolved : path.dirname(resolved)
+				lintTargets = ['.']
+			}
+			const files = collectLintFiles(lintTargets, lintCwd)
+			const diagnostics = lintFiles(files, {
+				tags: parsed.tags.length ? ['html', ...parsed.tags] : undefined,
+				disabledRules: parsed.disabledRules,
+			}).map(d => ({
+				source: /** @type {'lint'} */ ('lint'),
+				filePath: d.filePath,
+				code: d.ruleId,
+				severity: d.severity,
+				message: d.message,
+				start: d.start,
+				end: d.end,
+				line: d.line,
+				column: d.column,
+			}))
+			result = {
+				ok: diagnostics.every(d => d.severity !== 'error'),
+				mode: /** @type {'lint'} */ ('lint'),
+				engine: null,
+				diagnostics,
+			}
+		} else {
+			const { checkProject } = await import('./index.js')
+			result = await checkProject({
+				mode: parsed.mode,
+				cwd,
+				project: parsed.project,
+				targets: parsed.targets,
+				tags: parsed.tags.length ? ['html', ...parsed.tags] : undefined,
+				disabledRules: parsed.disabledRules,
+				typescriptPath: io.typescriptPath,
+			})
+		}
 
 		if (parsed.format === 'json') {
 			const payload = {

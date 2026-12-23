@@ -68,18 +68,30 @@ export function normalizeConfigOptions(options, configPath) {
 }
 
 /**
+ * Resolve installed `preact` package metadata from `projectDir`, or `null` if unavailable.
+ * @param {string} projectDir
+ * @returns {{ pkgDir: string, version: string, major: number } | null}
+ */
+export function resolvePreactPackage(projectDir) {
+	try {
+		const req = createRequire(path.join(projectDir, 'package.json'))
+		const pkgJsonPath = req.resolve('preact/package.json')
+		const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'))
+		const version = String(pkg.version || '10.0.0')
+		const major = Number.parseInt(version.split('.')[0], 10) || 10
+		return { pkgDir: path.dirname(pkgJsonPath), version, major }
+	} catch {
+		return null
+	}
+}
+
+/**
  * Check whether `preact` is resolvable from `projectDir`.
  * @param {string} projectDir
  * @returns {boolean}
  */
 export function canResolvePreact(projectDir) {
-	try {
-		const req = createRequire(path.join(projectDir, 'package.json'))
-		req.resolve('preact/package.json')
-		return true
-	} catch {
-		return false
-	}
+	return resolvePreactPackage(projectDir) !== null
 }
 
 /**

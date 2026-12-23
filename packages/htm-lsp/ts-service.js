@@ -3,15 +3,15 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import {
+	buildPreactHelperDts,
 	cleanTsDiagnosticMessage,
 	lowerSource,
 	mapGeneratedSpan,
-	PREACT_HELPER_DTS,
 } from '../htm-typecheck/lower.js'
 import {
-	canResolvePreact,
 	normalizeConfigOptions,
 	resolveExportFile,
+	resolvePreactPackage,
 	resolveTypeScriptPackage,
 } from '../htm-typecheck/ts-adapter.js'
 
@@ -54,6 +54,7 @@ class ProjectTsSession {
 	 *   projectDir: string,
 	 *   configPath: string | null,
 	 *   resolvedTs: { pkgDir: string, pkg: any, isTs7: boolean },
+	 *   preactInfo: { pkgDir: string, version: string, major: number },
 	 *   tags?: string[],
 	 * }} opts
 	 */
@@ -63,6 +64,7 @@ class ProjectTsSession {
 		this.resolvedTs = opts.resolvedTs
 		this.tags = opts.tags
 		this.helperPath = path.join(this.projectDir, '__htm_tools_helpers.d.ts')
+		this.helperDts = buildPreactHelperDts(this.projectDir, opts.preactInfo)
 
 		/** @type {Map<string, { source: string, lowered: ReturnType<typeof lowerSource>, version: number }>} */
 		this.openDocs = new Map()
@@ -226,7 +228,7 @@ class ProjectTsSession {
 	}
 
 	_readVirtualOrDisk(fileName) {
-		if (fileName === this.helperPath) return PREACT_HELPER_DTS
+		if (fileName === this.helperPath) return this.helperDts
 		if (this.probeOverlay && this.probeOverlay.filePath === fileName) return this.probeOverlay.code
 		const open = this.openDocs.get(fileName)
 		if (open) return open.lowered.code
@@ -236,7 +238,7 @@ class ProjectTsSession {
 
 	_buildLayerEntries(probeOverride = null) {
 		/** @type {[string, string][]} */
-		const entries = [[this.helperPath, PREACT_HELPER_DTS]]
+		const entries = [[this.helperPath, this.helperDts]]
 		const added = new Set([this.helperPath])
 
 		if (probeOverride) {
@@ -504,7 +506,8 @@ export class WorkspaceTsService {
 		const key = configPath || projectDir
 		if (this.sessions.has(key)) return this.sessions.get(key)
 
-		if (!canResolvePreact(projectDir)) {
+		const preactInfo = resolvePreactPackage(projectDir)
+		if (!preactInfo) {
 			this.sessions.set(key, null)
 			return null
 		}
@@ -521,6 +524,7 @@ export class WorkspaceTsService {
 			projectDir,
 			configPath,
 			resolvedTs,
+			preactInfo,
 			tags: this.tags,
 		})
 		this.sessions.set(key, session)

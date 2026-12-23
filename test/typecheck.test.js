@@ -3,7 +3,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { checkProject, lowerSource, typecheckProject } from '../packages/htm-typecheck/index.js'
+import {
+	buildPreactHelperDts,
+	checkProject,
+	lowerSource,
+	typecheckProject,
+} from '../packages/htm-typecheck/index.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const fixturesRoot = path.join(__dirname, 'fixtures')
@@ -131,4 +136,14 @@ test('TS 5.x legacy adapter parity (runs same valid & invalid fixtures on TS 5.9
 	assert.equal(invalidResult.diagnostics.length, 11)
 	assert.ok(invalidResult.diagnostics.some(d => d.code === 'TS2353' && d.message.includes('bogusProp')))
 	assert.ok(invalidResult.diagnostics.some(d => d.code === 'TS2339' && d.message.includes('nonExistentProp')))
+})
+
+test('buildPreactHelperDts selects Preact 10 JSXInternal vs Preact 11+ module augmentation', () => {
+	const p10 = buildPreactHelperDts('/app/client', { pkgDir: '/app/client/node_modules/preact', major: 10 })
+	assert.ok(p10.includes('declare module "./node_modules/preact/src/jsx.js"'))
+	assert.ok(p10.includes('namespace JSXInternal'))
+
+	const p11 = buildPreactHelperDts('/app/client', { pkgDir: '/app/client/node_modules/preact', major: 11 })
+	assert.ok(p11.includes('declare module "preact"'))
+	assert.ok(!p11.includes('namespace JSXInternal'))
 })

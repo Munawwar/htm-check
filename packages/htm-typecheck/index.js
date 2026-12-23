@@ -1,24 +1,24 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { offsetToLineColumn } from '../htm-parser/index.js'
-import { collectLintFiles, lintFiles } from '../htm-lint/index.js'
+import { collectLintFiles, lintFiles, lintSource } from '../htm-lint/index.js'
 import {
+	buildPreactHelperDts,
 	cleanTsDiagnosticMessage,
 	deduplicateOverlappingTypeErrors,
 	lowerSource,
 	mapGeneratedSpan,
-	PREACT_HELPER_DTS,
 } from './lower.js'
-import { canResolvePreact, runTypeScriptCheck } from './ts-adapter.js'
+import { resolvePreactPackage, runTypeScriptCheck } from './ts-adapter.js'
 
 export {
+	buildPreactHelperDts,
 	cleanTsDiagnosticMessage,
 	deduplicateOverlappingTypeErrors,
 	lowerSource,
 	mapGeneratedSpan,
-	PREACT_HELPER_DTS,
 } from './lower.js'
-export { resolveTypeScriptPackage } from './ts-adapter.js'
+export { resolvePreactPackage, resolveTypeScriptPackage } from './ts-adapter.js'
 
 /**
  * @typedef {{
@@ -81,7 +81,8 @@ export async function typecheckProject(options = {}) {
 	const { configPath, projectDir } = resolveProjectConfig(cwd, options.project)
 	const targets = options.targets || []
 
-	if (!canResolvePreact(projectDir)) {
+	const preactInfo = resolvePreactPackage(projectDir)
+	if (!preactInfo) {
 		throw new Error(
 			`Cannot resolve "preact" types from ${projectDir}. Install "preact" so htm-tools can validate Preact JSX elements and components.`,
 		)
@@ -96,8 +97,11 @@ export async function typecheckProject(options = {}) {
 				: collectLintFiles(['.'], projectDir)
 
 	const helperPath = path.join(projectDir, '__htm_tools_helpers.d.ts')
+	const helperDts = buildPreactHelperDts(projectDir, preactInfo)
 	/** @type {Map<string, { source: string, lowered: ReturnType<typeof lowerSource> }>} */
 	const loweredByFile = new Map()
+	/** @type {Map<string, string>} */
+	const rawFileCache = new Map()
 
 	const tsResult = await runTypeScriptCheck({
 		projectDir,
@@ -107,10 +111,11 @@ export async function typecheckProject(options = {}) {
 		typescriptPath: options.typescriptPath,
 		prepareVirtualFiles(fileNames) {
 			/** @type {Map<string, string>} */
-			const virtualFiles = new Map([[helperPath, PREACT_HELPER_DTS]])
+			const virtualFiles = new Map([[helperPath, helperDts]])
 			for (const filePath of fileNames) {
 				if (!fs.existsSync(filePath)) continue
 				const source = fs.readFileSync(filePath, 'utf8')
+				rawFileCache.set(filePath, source)
 				const lowered = lowerSource(source, { tags: options.tags, strictTags: options.strictTags })
 				if (lowered.changed) {
 					virtualFiles.set(filePath, lowered.code)
@@ -121,8 +126,6 @@ export async function typecheckProject(options = {}) {
 		},
 	})
 
-	/** @type {Map<string, string>} */
-	const rawFileCache = new Map()
 	/** @type {CheckDiagnostic[]} */
 	const diagnostics = tsResult.diagnostics.map(d => {
 		const filePath = d.fileName || null
@@ -172,21 +175,17 @@ export async function typecheckProject(options = {}) {
 		filesChecked: tsResult.files.length,
 		files: tsResult.files,
 		diagnostics,
+		_loweredByFile: loweredByFile,
 	}
 }
 
 /**
- * Lint a list of files and map results to unified CheckDiagnostic objects.
- * @param {string[]} files
- * @param {{ tags?: string[], strictTags?: boolean, disabledRules?: string[] }} options
+ * Map LintDiagnostic entries to unified CheckDiagnostic objects.
+ * @param {import('../htm-lint/index.js').LintDiagnostic[]} diags
  * @returns {CheckDiagnostic[]}
  */
-function toCheckLintDiagnostics(files, options) {
-	return lintFiles(files, {
-		tags: options.tags,
-		strictTags: options.strictTags,
-		disabledRules: options.disabledRules,
-	}).map(d => ({
+function mapLintDiagnostics(diags) {
+	return diags.map(d => ({
 		source: 'lint',
 		filePath: d.filePath,
 		code: d.ruleId,
@@ -197,6 +196,22 @@ function toCheckLintDiagnostics(files, options) {
 		line: d.line,
 		column: d.column,
 	}))
+}
+
+/**
+ * Lint a list of files and map results to unified CheckDiagnostic objects.
+ * @param {string[]} files
+ * @param {{ tags?: string[], strictTags?: boolean, disabledRules?: string[] }} options
+ * @returns {CheckDiagnostic[]}
+ */
+function toCheckLintDiagnostics(files, options) {
+	return mapLintDiagnostics(
+		lintFiles(files, {
+			tags: options.tags,
+			strictTags: options.strictTags,
+			disabledRules: options.disabledRules,
+		}),
+	)
 }
 
 /**
@@ -255,7 +270,19 @@ export async function checkProject(options = {}) {
 		typeDiagnostics = typeResult.diagnostics
 
 		if (mode === 'check') {
-			lintDiagnostics = toCheckLintDiagnostics(typeResult.files, options)
+			/** @type {import('../htm-lint/index.js').LintDiagnostic[]} */
+			const rawLint = []
+			for (const [filePath, entry] of typeResult._loweredByFile.entries()) {
+				rawLint.push(
+					...lintSource(entry.source, filePath, {
+						tags: options.tags,
+						strictTags: options.strictTags,
+						disabledRules: options.disabledRules,
+						parsedTemplates: entry.lowered.parsedTemplates,
+					}),
+				)
+			}
+			lintDiagnostics = mapLintDiagnostics(rawLint)
 		}
 	}
 

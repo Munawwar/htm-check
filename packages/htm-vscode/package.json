@@ -3,7 +3,7 @@
   "private": true,
   "displayName": "htm-tools (Preact + htm)",
   "description": "Syntax highlighting, HTML validation linting, and TypeScript 7+ type-checking & autocomplete for htm tagged templates",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "munawwar",
   "license": "MIT",
   "repository": {
